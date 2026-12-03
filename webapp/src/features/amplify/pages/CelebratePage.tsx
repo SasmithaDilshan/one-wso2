@@ -45,6 +45,8 @@ import PostGrid from "../components/PostGrid";
 import ShareDialog, { WITH_THOUGHTS_POINTS } from "../components/ShareDialog";
 import { campaignForShareParam } from "../util/linkedinPost";
 import { intentsByCampaign, nativeRepostState } from "../util/nativeRepost";
+import { isAmplifyPhase3Enabled } from "../util/phase3";
+import CelebratePagePhase1 from "./CelebratePagePhase1";
 
 /** Points a plain repost earns at the default rule, until GET /point-values answers. */
 export const REPOST_POINTS = 2;
@@ -60,8 +62,13 @@ export const REPOST_POINTS = 2;
  *  3. Wrote your own post: submit one you wrote for review.
  *  4. Top three leaders, company wide, this month by default (leaderboard.top_scope), and my position.
  *  5. Team leaderboard.
+ * Phase 1's Celebrate instead while the `amplifyPhase3` preview flag is off.
  */
 export default function CelebratePage() {
+  return isAmplifyPhase3Enabled() ? <CelebratePhase3 /> : <CelebratePagePhase1 />;
+}
+
+function CelebratePhase3() {
   const me = useAmplifyMe();
   const campaigns = useAmplifyCampaigns("open");
   const shares = useMyShares();

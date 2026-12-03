@@ -238,10 +238,15 @@ window.config = {
   // Each entry is deleted when its feature ships — a list that only grows
   // stops describing anything.
   //
+  // `amplifyPhase3` shows Amplify's phase 2-4 screens (My points & Coins, own
+  // posts, PO review and corrections, Amplify Admin, Repost on LinkedIn, Reach,
+  // the new dashboard figures). Stage only until the 17 Dec 2026 go-live; it
+  // needs `amplify` on too. Off, Amplify stays phase 1.
+  //
   // ONE_WSO2_PREVIEW_FEATURES: {
   //   infra: false, quickquote: false, nda: false, amplify: false,
-  //   marketingCalendar: false, eventsLeadImport: false, swagStore: false,
-  //   procurement: false, leadership360: false
+  //   amplifyPhase3: false, marketingCalendar: false, eventsLeadImport: false,
+  //   swagStore: false, procurement: false, leadership360: false
   // },
 
 };

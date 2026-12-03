@@ -39,6 +39,9 @@ vi.mock("@context/notifications/NotificationsContext", () => ({
 vi.mock("../../api/useAmplifyData", () => ({
   useAmplifyConfig: () => ({ linkedinOrgUrn: "urn:li:organization:1", privacyNoticeUrl: "https://example.test/privacy", campaignLinkOrigins: ["https://www.linkedin.com", "https://linkedin.com"] }),
 }));
+// The `amplifyPhase3` preview flag: on, except where a test turns it off.
+const flag = vi.hoisted(() => ({ phase3: true }));
+vi.mock("../../util/phase3", () => ({ isAmplifyPhase3Enabled: () => flag.phase3 }));
 const grants = vi.hoisted(() => ({ admin: false }));
 const retryMutate = vi.hoisted(() => vi.fn());
 const sendMutate = vi.hoisted(() => vi.fn());
@@ -626,6 +629,18 @@ describe("reach, reactions and comments", () => {
     ).toBeTruthy();
     fireEvent.click(within(rows[1]).getByRole("button", { name: "Hiring" }));
     expect(onSelect).toHaveBeenCalledWith("c2");
+  });
+
+  it("leaves the tiles and the table out while the amplifyPhase3 preview flag is off, whatever the API sends", () => {
+    flag.phase3 = false;
+    try {
+      render(<PostPerformanceBoard data={withReach} onSelect={() => {}} />);
+      expect(screen.queryByRole("region", { name: "Reach" })).toBeNull();
+      expect(screen.queryByRole("region", { name: "Reactions" })).toBeNull();
+      expect(screen.queryByRole("table", { name: "Reactions, comments and reach per post" })).toBeNull();
+    } finally {
+      flag.phase3 = true;
+    }
   });
 
   it("leaves the tiles and the table out while the API sends none of it", () => {

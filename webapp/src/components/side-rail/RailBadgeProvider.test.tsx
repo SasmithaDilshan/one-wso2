@@ -36,6 +36,9 @@ vi.mock("@features/amplify/api/useAmplifyRailBadges", () => ({
     return enabled ? { "amplify-review": { label: "3" } } : {};
   },
 }));
+// The `amplifyPhase3` preview flag (Review own posts is a phase 3 row): on, except where a test turns it off.
+const flag = vi.hoisted(() => ({ phase3: true }));
+vi.mock("@features/amplify/util/phase3", () => ({ isAmplifyPhase3Enabled: () => flag.phase3 }));
 vi.mock("@context/perspective/PerspectiveContext", () => ({
   useActivePerspective: () => ({ key: perspective }),
 }));
@@ -94,6 +97,18 @@ describe("RailBadgeProvider", () => {
     const { result } = renderHook(() => useRailBadges(), { wrapper });
     expect(amplifyAsked.at(-1)).toBe(true);
     expect(result.current.resolveBadge("amplify-review")).toEqual({ label: "3" });
+  });
+
+  it("asks for no Amplify badges while the amplifyPhase3 preview flag is off", () => {
+    flag.phase3 = false;
+    try {
+      perspective = "amplify";
+      const { result } = renderHook(() => useRailBadges(), { wrapper });
+      expect(amplifyAsked).toEqual([false]);
+      expect(result.current.resolveBadge("amplify-review")).toBeUndefined();
+    } finally {
+      flag.phase3 = true;
+    }
   });
 
   it("asks each source once, however many places show badges", () => {

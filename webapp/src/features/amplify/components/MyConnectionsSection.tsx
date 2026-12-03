@@ -24,6 +24,7 @@ import LinkLinkedInDialog from "./LinkLinkedInDialog";
 import { ReachConnectionRow } from "./ReachPanels";
 import RemoveLinkedInDialog from "./RemoveLinkedInDialog";
 import { AMPLIFY_RADIUS } from "../util/radius";
+import { isAmplifyPhase3Enabled } from "../util/phase3";
 
 const SETTINGS_PATH = "/settings";
 
@@ -40,7 +41,7 @@ const dateOnly = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateStrin
 /**
  * Settings > My Connections: the employee's LinkedIn link for Amplify. Link me opens the consent pop-up
  * (returning here after LinkedIn), Remove connection confirms and deletes the link. Below it, Reach: whether Amplify
- * reads the impressions on the employee's reposts (optional).
+ * reads the impressions on the employee's reposts (optional, with the `amplifyPhase3` preview flag).
  */
 export default function MyConnectionsSection() {
   const me = useAmplifyMe();
@@ -98,7 +99,7 @@ export default function MyConnectionsSection() {
           Remove connection
         </Button>
       )}
-      <ReachConnectionRow />
+      {isAmplifyPhase3Enabled() && <ReachConnectionRow />}
 
       <LinkLinkedInDialog
         open={linking}

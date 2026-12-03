@@ -94,6 +94,17 @@ export type PreviewFeature =
    */
   | "amplify"
   /**
+   * Amplify phases 2-4, held back until their go-live on 17 Dec 2026: My
+   * points & Coins, Review own posts, Points & corrections and Amplify Admin
+   * (rail rows, routes and badges), Celebrate's points tiles, post grid, own
+   * posts and Repost on LinkedIn, the Reach row in My Connections, and the
+   * dashboards' reach, reactions, comments and location. Off, Amplify is phase
+   * 1 as it runs today; amplify-api refuses the same routes until its own
+   * switch is on. Needs `amplify` on as well. Delete it, with the phase 1
+   * copies it picks (CelebratePagePhase1, ShareDialogPhase1), at the go-live.
+   */
+  | "amplifyPhase3"
+  /**
    * Marketing Ops → Campaign Tracker → Pacing tab. The BudgetSyncPacingPanel
    * is still being built out; this flag hides the tab until it is ready.
    */

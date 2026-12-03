@@ -25,6 +25,7 @@ import RepostGrid from "../../components/RepostGrid";
 import { commentedReposts, compactNum, num, plainReposts, reachNote, updatedStamp } from "../../util/dashboardFormat";
 import CampaignDetailDialog from "./CampaignDetailDialog";
 import PersonDetailDialog from "./PersonDetailDialog";
+import { isAmplifyPhase3Enabled } from "../../util/phase3";
 
 /** This month's reposts, reactions, comments and reach (design 08), when the API sends them. */
 export function MonthTiles({ data }: { data: DashboardCampaigns }) {
@@ -107,12 +108,14 @@ export function PostPerformanceBoard({
   onClose?: () => void;
 }) {
   const sel = data.selected;
+  // Month totals and reactions, comments and reach per post are phase 4 (the `amplifyPhase3` preview flag).
+  const phase3 = isAmplifyPhase3Enabled();
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
       <Typography variant="caption" color="text.secondary">
         {updatedStamp(data.asOf)} · last {data.windowDays} days
       </Typography>
-      <MonthTiles data={data} />
+      {phase3 && <MonthTiles data={data} />}
       <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2, alignItems: "flex-start" }}>
         <Box sx={{ flex: "1 1 520px", minWidth: 0 }}>
           <Block title="Reposts per post">
@@ -151,7 +154,7 @@ export function PostPerformanceBoard({
           </Block>
         </Box>
       </Box>
-      <EngagementTable data={data} onSelect={onSelect} />
+      {phase3 && <EngagementTable data={data} onSelect={onSelect} />}
       {detailOpen && sel && !person && (
         <CampaignDetailDialog
           sel={sel}

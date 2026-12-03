@@ -57,6 +57,7 @@ import type {
   Share,
   TopBoard,
 } from "./amplifyTypes";
+import { isAmplifyPhase3Enabled } from "../util/phase3";
 
 export { isAmplifyBackendConfigured };
 
@@ -478,11 +479,11 @@ export function usePointRules(enabled = true) {
 
 /**
  * Whether post cards offer "Repost on LinkedIn" (`sharing.native_repost_default`, sent in GET /me `config`). False
- * until /me answers.
+ * until /me answers, and always false while the `amplifyPhase3` preview flag is off: /me sends the setting either way.
  */
 export function useNativeRepostEnabled(): boolean {
   const { data } = useAmplifyMe();
-  return data?.config?.nativeRepostDefault === true;
+  return isAmplifyPhase3Enabled() && data?.config?.nativeRepostDefault === true;
 }
 
 /** How often the caller's reposts are checked while Amplify is still looking for one. */

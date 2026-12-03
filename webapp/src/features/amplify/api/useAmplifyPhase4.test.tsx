@@ -19,7 +19,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 
-const h = vi.hoisted(() => ({ me: undefined as unknown }));
+const h = vi.hoisted(() => ({ me: undefined as unknown, phase3: true }));
+vi.mock("../util/phase3", () => ({ isAmplifyPhase3Enabled: () => h.phase3 }));
 
 vi.mock("@api/http", () => ({
   authedGet: vi.fn(),
@@ -117,6 +118,21 @@ describe("useNativeRepostEnabled", () => {
     const { result: offResult } = renderHook(() => useNativeRepostEnabled(), { wrapper: off.wrapper });
     await waitFor(() => expect(vi.mocked(authedGet)).toHaveBeenCalledTimes(2));
     expect(offResult.current).toBe(false);
+  });
+});
+
+describe("useNativeRepostEnabled with the amplifyPhase3 preview flag off", () => {
+  it("stays off even when /me says on", async () => {
+    h.phase3 = false;
+    try {
+      h.me = { config: { nativeRepostDefault: true } };
+      const { wrapper } = setup();
+      const { result } = renderHook(() => useNativeRepostEnabled(), { wrapper });
+      await waitFor(() => expect(vi.mocked(authedGet)).toHaveBeenCalled());
+      expect(result.current).toBe(false);
+    } finally {
+      h.phase3 = true;
+    }
   });
 });
 

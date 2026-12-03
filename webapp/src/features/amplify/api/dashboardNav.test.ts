@@ -17,11 +17,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Perspectives = typeof import("@constants/perspectives");
 
-async function load(): Promise<Perspectives> {
+// Phase 2-4 rows by default; `phase3: false` loads Amplify as production has it until the go-live.
+async function load({ phase3 = true } = {}): Promise<Perspectives> {
   vi.resetModules();
   window.config = {
     ...(window.config ?? {}),
-    ONE_WSO2_PREVIEW_FEATURES: { amplify: true },
+    ONE_WSO2_PREVIEW_FEATURES: { amplify: true, amplifyPhase3: phase3 },
   } as Window["config"];
   return import("@constants/perspectives");
 }
@@ -90,5 +91,13 @@ describe("Amplify My points & Coins row", () => {
     expect(row?.label).toBe("My points & Coins");
     expect(row?.path).toBe("/amplify/my-points");
     expect(m.AMPLIFY_MY_POINTS_PATH).not.toBe(m.AMPLIFY_POINTS_PATH);
+  });
+});
+
+describe("Amplify rail with the amplifyPhase3 preview flag off", () => {
+  it("is phase 1's: Celebrate, New Post, Current Posts and Dashboarding only", async () => {
+    const m = await load({ phase3: false });
+    const amplify = m.PERSPECTIVES.find((p) => p.key === "amplify");
+    expect(amplify?.sections?.map((s) => s.label)).toEqual(["Celebrate", "New Post", "Current Posts", "Dashboarding"]);
   });
 });

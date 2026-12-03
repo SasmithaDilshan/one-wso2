@@ -595,15 +595,26 @@ export const AMPLIFY_REVIEW_ITEM_ID = "amplify-review";
 export const AMPLIFY_POINTS_ITEM_ID = "amplify-points";
 export const AMPLIFY_ADMIN_ITEM_ID = "amplify-admin";
 
+// The phase 2-4 rows, held behind the `amplifyPhase3` preview flag until their
+// go-live: without it Amplify's rail is phase 1's. App.tsx holds their routes
+// back the same way.
+function amplifyPhase3Rows(rows: PerspectiveSection[]): PerspectiveSection[] {
+  return isPreviewEnabled("amplifyPhase3") ? rows : [];
+}
+
 // Celebrate and the editor rows stay flat, like Knowledge: the rail is always
 // open on Amplify's screens. Dashboarding is the one collapsible group.
 const AMPLIFY_SECTIONS: PerspectiveSection[] = [
   { id: "amplify-celebrate", label: "Celebrate", icon: TrophyIcon, path: AMPLIFY_CELEBRATE_PATH },
-  { id: AMPLIFY_MY_POINTS_ITEM_ID, label: "My points & Coins", icon: WalletIcon, path: AMPLIFY_MY_POINTS_PATH },
+  ...amplifyPhase3Rows([
+    { id: AMPLIFY_MY_POINTS_ITEM_ID, label: "My points & Coins", icon: WalletIcon, path: AMPLIFY_MY_POINTS_PATH },
+  ]),
   { id: AMPLIFY_NEW_POST_ITEM_ID, label: "New Post", icon: CirclePlusIcon, path: AMPLIFY_NEW_POST_PATH },
   { id: AMPLIFY_CURRENT_POSTS_ITEM_ID, label: "Current Posts", icon: Volume2Icon, path: AMPLIFY_CURRENT_POSTS_PATH },
-  { id: AMPLIFY_REVIEW_ITEM_ID, label: "Review own posts", icon: ClipboardCheckIcon, path: AMPLIFY_REVIEW_PATH },
-  { id: AMPLIFY_POINTS_ITEM_ID, label: "Points & corrections", icon: CoinsIcon, path: AMPLIFY_POINTS_PATH },
+  ...amplifyPhase3Rows([
+    { id: AMPLIFY_REVIEW_ITEM_ID, label: "Review own posts", icon: ClipboardCheckIcon, path: AMPLIFY_REVIEW_PATH },
+    { id: AMPLIFY_POINTS_ITEM_ID, label: "Points & corrections", icon: CoinsIcon, path: AMPLIFY_POINTS_PATH },
+  ]),
   {
     id: AMPLIFY_DASHBOARDING_GROUP_ID,
     label: "Dashboarding",
@@ -611,7 +622,7 @@ const AMPLIFY_SECTIONS: PerspectiveSection[] = [
     alwaysGroup: true,
     children: AMPLIFY_DASHBOARD_SECTIONS,
   },
-  { id: AMPLIFY_ADMIN_ITEM_ID, label: "Amplify Admin", icon: SettingsIcon, path: AMPLIFY_ADMIN_PATH },
+  ...amplifyPhase3Rows([{ id: AMPLIFY_ADMIN_ITEM_ID, label: "Amplify Admin", icon: SettingsIcon, path: AMPLIFY_ADMIN_PATH }]),
 ];
 
 // Swag Store's shop rows: flat leaves, open to every employee. Categories are

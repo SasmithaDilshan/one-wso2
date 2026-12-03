@@ -32,6 +32,7 @@ import {
   rate,
   type ExportPeriod,
 } from "../../util/dashboardFormat";
+import { isAmplifyPhase3Enabled } from "../../util/phase3";
 
 /**
  * Participation by work location (people directory), largest first and Other last: headcount, people who reposted
@@ -367,7 +368,7 @@ export default function ParticipationPage() {
               {updatedStamp(funnel.data.asOf)}
             </Typography>
             <Funnel data={funnel.data} />
-            <LocationTable data={funnel.data} />
+            {isAmplifyPhase3Enabled() && <LocationTable data={funnel.data} />}
             <BoardState queries={[teams]}>
               <TeamTable
                 board={teams.data}

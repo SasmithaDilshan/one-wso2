@@ -28,6 +28,10 @@ vi.mock("./RemoveLinkedInDialog", () => ({
   default: ({ open }: { open: boolean }) => (open ? <div>remove dialog</div> : null),
 }));
 
+// The `amplifyPhase3` preview flag, which shows the Reach row.
+const flag = vi.hoisted(() => ({ phase3: false }));
+vi.mock("../util/phase3", () => ({ isAmplifyPhase3Enabled: () => flag.phase3 }));
+
 import MyConnectionsSection from "./MyConnectionsSection";
 
 const withStatus = (status: string, expiresAt: string | null = null) => {
@@ -35,7 +39,19 @@ const withStatus = (status: string, expiresAt: string | null = null) => {
 };
 
 describe("MyConnectionsSection", () => {
-  beforeEach(() => withStatus("NOT_CONNECTED"));
+  beforeEach(() => {
+    withStatus("NOT_CONNECTED");
+    flag.phase3 = false;
+  });
+
+  it("shows the Reach row only with the amplifyPhase3 preview flag on", () => {
+    const off = render(<MyConnectionsSection />);
+    expect(screen.queryByText("reach row")).toBeNull();
+    off.unmount();
+    flag.phase3 = true;
+    render(<MyConnectionsSection />);
+    expect(screen.getByText("reach row")).toBeTruthy();
+  });
 
   it("offers Link me when not connected, returning to Settings after LinkedIn", () => {
     render(<MyConnectionsSection />);

@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 
@@ -151,6 +151,11 @@ vi.mock("../components/ShareDialog", () => ({
   default: ({ campaign }: { campaign: { title: string } | null }) =>
     campaign ? <div>share dialog: {campaign.title}</div> : null,
 }));
+
+// The phase 2-4 page by default; the last block turns the `amplifyPhase3` preview flag off.
+const flag = vi.hoisted(() => ({ phase3: true }));
+vi.mock("../util/phase3", () => ({ isAmplifyPhase3Enabled: () => flag.phase3 }));
+vi.mock("./CelebratePagePhase1", () => ({ default: () => <div>phase 1 celebrate</div> }));
 
 import CelebratePage from "./CelebratePage";
 
@@ -389,5 +394,27 @@ describe("CelebratePage and Repost on LinkedIn", () => {
     render(<CelebratePage />);
     fireEvent.click(within(screen.getByRole("article", { name: "Launch week" })).getByRole("button", { name: "Post it for me" }));
     expect(screen.getByText("share dialog: Launch week")).toBeTruthy();
+  });
+});
+
+describe("CelebratePage with the amplifyPhase3 preview flag off", () => {
+  beforeEach(() => {
+    flag.phase3 = false;
+    h.state.campaigns = [campaign("c1", "Launch week")];
+    h.state.shares = [];
+    h.state.intentsAskedWith = [];
+    h.state.nativeRepost = true;
+  });
+  afterEach(() => {
+    flag.phase3 = true;
+  });
+
+  it("shows phase 1's Celebrate, with no tiles, grid, own-post panel or repost intents", () => {
+    render(<CelebratePage />);
+    expect(screen.getByText("phase 1 celebrate")).toBeTruthy();
+    expect(screen.queryByText(/points tiles/)).toBeNull();
+    expect(screen.queryByRole("region", { name: "post grid" })).toBeNull();
+    expect(screen.queryByText("own post panel")).toBeNull();
+    expect(h.state.intentsAskedWith).toEqual([]);
   });
 });

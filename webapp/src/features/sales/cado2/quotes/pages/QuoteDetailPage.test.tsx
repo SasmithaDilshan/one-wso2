@@ -188,7 +188,9 @@ describe("QuoteDetailPage — primary quote", () => {
     opportunityQuotes.data = [oq(3, true, "Q-26-00031")];
     show(submitted.quote, submitted);
     expect(screen.queryByRole("region", { name: "This Opportunity's Quotes" })).toBeNull();
-    expect(screen.queryByText(/^Owner · /)).toBeNull(); // the timeline panel's owner line
+    // D187: the owner is in the header, for everyone, approvers too.
+    expect(within(screen.getByRole("banner", { name: "About this quote" })).getByText(`Owner: ${submitted.quote.ownerEmail}`)).toBeInTheDocument();
+    expect(screen.queryByText(/^Owner · /)).toBeNull(); // no longer in the timeline panel
   });
 
   it("makes a quote in approval primary, releasing the current one, after asking", async () => {

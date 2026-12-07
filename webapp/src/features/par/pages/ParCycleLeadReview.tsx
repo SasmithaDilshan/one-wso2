@@ -18,7 +18,6 @@ import { useMemo } from "react";
 import { Alert, Box, Button, Skeleton, Stack, Typography } from "@wso2/oxygen-ui";
 import { FileDownIcon, FileTextIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
-import { isPreviewEnabled } from "@config/previewFeatures";
 import { useMeProfile } from "@features/my/api/useMeProfile";
 import { useActiveParCycle, useParRating } from "../api/useParData";
 import type { ParRating } from "../api/types";
@@ -47,11 +46,11 @@ export default function ParCycleLeadReview() {
   const leadership360 = useCycleLeadership360ForPdf(
     cycle?.parCycleId ?? 0,
     workEmail,
-    leadShared && cycle !== undefined && isPreviewEnabled("leadership360"),
+    leadShared && cycle !== undefined,
   );
 
   if (profile.isLoading || activeCycles.isLoading || rating.isLoading) {
-    return <Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5, maxWidth: 1100 }} />;
+    return <Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />;
   }
   if (profile.isError) {
     return (
@@ -143,7 +142,7 @@ function SharedReview({
   const specialRating =
     rating.parSpecialRating && rating.parSpecialRating !== "NOT_ASSIGNED" ? rating.parSpecialRating : undefined;
   return (
-    <Stack spacing={1.75} sx={{ maxWidth: 1100 }}>
+    <Stack spacing={1.75}>
       {(rating.parRating || specialRating) && (
         <Box
           sx={{

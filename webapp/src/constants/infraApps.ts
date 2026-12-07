@@ -14,14 +14,14 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { GitHub, SettingsIcon } from "@wso2/oxygen-ui-icons-react";
+import { GitBranchIcon, SettingsIcon } from "@wso2/oxygen-ui-icons-react";
 import type { MenuApp } from "@constants/appMenu";
 
 export const INFRA_APPS: readonly MenuApp[] = [
   {
     key: "github",
-    name: "Repository Management",
-    icon: GitHub,
+    name: "Repo Management",
+    icon: GitBranchIcon,
     alwaysGroup: true,
     purpose: "Connect GitHub, request repositories, and review those requests.",
     items: [
@@ -30,20 +30,6 @@ export const INFRA_APPS: readonly MenuApp[] = [
         label: "GitHub Connection",
         desc: "Connect your GitHub account.",
         path: "/infra/github/connection",
-        requires: ["admin"],
-      },
-      {
-        id: "infra-github-new-repository",
-        label: "New Repository",
-        desc: "Request a new GitHub repository.",
-        path: "/infra/github/repository-requests",
-        requires: ["admin"],
-      },
-      {
-        id: "infra-github-repository-access",
-        label: "Repository Access",
-        desc: "Default org/team access and extra repos from approved requests.",
-        path: "/infra/github/repository-access-requests",
         requires: ["admin"],
       },
       {

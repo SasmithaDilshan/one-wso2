@@ -15,16 +15,23 @@
 // under the License.
 
 import { useState, type JSX } from "react";
-import { Alert, Box, Checkbox, FormControlLabel, MenuItem, TextField } from "@wso2/oxygen-ui";
+import { Alert, Box, Checkbox, FormControlLabel, MenuItem, TextField, Typography } from "@wso2/oxygen-ui";
+import { useBudgetHold } from "../budgets/useBudgetHold";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import { defaultOverlapsOf } from "../api/engagementHttp";
 import type { AllocationStatus, Engagement, Person, TimelineItem } from "../api/engagementTypes";
 import { useCreateAllocation, useIdempotencyKey, type AllocationInput } from "../api/useEngagementMutations";
+import { useEngagementAccess } from "../api/useEngagementUserInfo";
 import EaDialog from "../components/EaDialog";
+import SearchSelect from "../components/SearchSelect";
 import { isPaidType } from "../model/engagementAccess";
 import { addDays, fmtRange } from "../model/format";
-import { defaultEnd, validateAllocation, type AllocationFormState } from "../model/allocationForm";
+import { END_BEFORE_START } from "../model/engagementForm";
+import { defaultEnd, validateAllocation, willCreateTrip, type AllocationFormState } from "../model/allocationForm";
 import { INTERNAL_START_STATUSES } from "../model/statuses";
+import BudgetPreviewCard from "../budgets/BudgetPreviewCard";
+import { useAllocationTypeOf } from "../api/budgetApi";
+import { withBudgetNote } from "../budgets/budgetFormat";
 
 /** Add New Allocation (AddNewAllocationPopup.js), for one consultant on one engagement: the legacy fields in the legacy order. */
 export default function AllocationDialog({
@@ -60,18 +67,27 @@ export default function AllocationDialog({
     postEngagementEnd: addDays(defaultEnd(e.start, e.end), 2),
   });
   const [error, setError] = useState<unknown>();
+  const { budgetStep, budgetsEnforcing } = useEngagementAccess();
+  const trip = willCreateTrip(f, cust);
+  const typeId = useAllocationTypeOf(e.typeId, e.allocationType)?.id;
+  // True while the Travel Budget card says the allocation cannot be added yet: its type has no budget line, or the budget is still being checked.
+  const { blocked, note, onBlockedChange } = useBudgetHold();
   const create = useCreateAllocation();
   const idem = useIdempotencyKey();
   // Default allocations the backend would trim or split: asked once, then resent with the go-ahead.
   const [trim, setTrim] = useState<readonly TimelineItem[]>([]);
   const notify = useNotifications();
   const set = <K extends keyof AllocationFormState>(k: K, v: AllocationFormState[K]) => setF((p) => ({ ...p, [k]: v }));
-  const date = (k: "start" | "end" | "preparationStart" | "postEngagementEnd", label: string, min?: string, max?: string) => (
+  // Dates before the start date cannot be picked as the end date, and a start moved past a chosen end shows the error at once.
+  const orderError = f.start && f.end && f.end < f.start ? END_BEFORE_START : undefined;
+  const date = (k: "start" | "end" | "preparationStart" | "postEngagementEnd", label: string, min?: string, max?: string, error?: string) => (
     <TextField
       size="small"
       type="date"
       required
       label={label}
+      error={Boolean(error)}
+      helperText={error}
       value={f[k]}
       onChange={(ev) => {
         set(k, ev.target.value);
@@ -92,7 +108,9 @@ export default function AllocationDialog({
       busy={create.isPending}
       error={error}
       onClose={onClose}
-      confirmLabel={trim.length ? "Yes" : undefined}
+      confirmLabel={trim.length ? "Add Anyway" : "Add Allocation"}
+      confirmDisabled={blocked || Boolean(orderError)}
+      extraActions={note ? <Typography variant="caption" color="text.secondary">{note}</Typography> : undefined}
       onConfirm={() => {
         const problem = validateAllocation(f, { engStart: e.start, engEnd: e.end, needsStatus });
         if (problem) return setError(problem);
@@ -113,8 +131,8 @@ export default function AllocationDialog({
         create.mutate(
           { engagementId: e.id, body, idempotencyKey: idem.key },
           {
-            onSuccess: () => {
-              notify.showSuccess("Allocation added successfully");
+            onSuccess: (budget) => {
+              notify.showSuccess(withBudgetNote("Allocation added successfully", budgetsEnforcing ? budget : undefined));
               onClose();
             },
             onError: (err) => {
@@ -136,12 +154,12 @@ export default function AllocationDialog({
             .join(", ")}). They will be shortened or split around it. Do you want to continue?`}
         </Alert>
       ) : null}
-      <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 2, pt: 1 }}>
+      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "minmax(0, 1fr) minmax(0, 1fr)" }, gap: 2, pt: 1 }}>
         <TextField size="small" label="Email" value={consultant.email} slotProps={{ input: { readOnly: true } }} sx={{ gridColumn: "1 / -1" }} />
         <TextField size="small" label="Allocation Type" value={e.allocationType} slotProps={{ input: { readOnly: true } }} />
         <TextField size="small" label="Engagement Code" value={e.code} slotProps={{ input: { readOnly: true } }} />
         {date("start", "Start Date", e.start, e.end)}
-        {date("end", "End Date", e.start, e.end)}
+        {date("end", "End Date", f.start > e.start ? f.start : e.start, e.end, orderError)}
         <FormControlLabel
           sx={{ gridColumn: "1 / -1" }}
           control={<Checkbox size="small" checked={f.hourly} onChange={(ev) => set("hourly", ev.target.checked)} />}
@@ -149,19 +167,15 @@ export default function AllocationDialog({
         />
         {f.hourly ? (
           <>
-            <TextField select size="small" required label="Select Time Zone" value={f.timeZone} onChange={(ev) => set("timeZone", ev.target.value)} sx={{ gridColumn: "1 / -1" }}>
-              {timeZones.map((z) => (
-                <MenuItem key={z} value={z}>
-                  {z}
-                </MenuItem>
-              ))}
-            </TextField>
+            <Box sx={{ gridColumn: "1 / -1" }}>
+              <SearchSelect label="Select Time Zone" required value={f.timeZone} options={timeZones} onChange={(v) => set("timeZone", v)} />
+            </Box>
             <TextField size="small" type="time" required label="Recurring Start Time" value={f.from} onChange={(ev) => set("from", ev.target.value)} slotProps={{ inputLabel: { shrink: true }, htmlInput: { step: 900 } }} />
             <TextField size="small" type="time" required label="Recurring End Time" value={f.to} onChange={(ev) => set("to", ev.target.value)} slotProps={{ inputLabel: { shrink: true }, htmlInput: { step: 900 } }} />
           </>
         ) : null}
         {needsStatus ? (
-          <TextField select size="small" required label="Clearance Status" value={f.status} onChange={(ev) => set("status", ev.target.value)}>
+          <TextField select size="small" required label="Allocation Status" value={f.status} onChange={(ev) => set("status", ev.target.value)}>
             {INTERNAL_START_STATUSES.map((s) => (
               <MenuItem key={s} value={s}>
                 {s}
@@ -174,6 +188,9 @@ export default function AllocationDialog({
           <MenuItem value="No">No</MenuItem>
         </TextField>
         {!needsStatus ? <span /> : null}
+        {budgetStep && f.travel === "Yes" ? (
+          <BudgetPreviewCard engagementId={e.id} travellerEmail={consultant.email} startDate={f.start} endDate={f.end} creates={trip} allocationTypeId={typeId} onBlockedChange={onBlockedChange} />
+        ) : null}
         <TextField
           size="small"
           label="Comment"

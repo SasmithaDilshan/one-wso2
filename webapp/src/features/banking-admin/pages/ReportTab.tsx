@@ -29,6 +29,7 @@ import {
   BANK_CODE_COLUMN,
   EFFECTIVE_MONTH_COLUMN,
   EMPLOYEE_EMAIL_COLUMN,
+  dateFieldColumn,
   fieldColumn,
   type BankAccountsTableColumn,
 } from "../bankAccountsColumns";
@@ -62,6 +63,17 @@ const COLUMNS: BankAccountsTableColumn[] = [
   fieldColumn("branchName", "Branch Name"),
   EFFECTIVE_MONTH_COLUMN,
   ACCOUNT_TYPE_COLUMN,
+  // When the change was actually made, as opposed to the month it takes
+  // effect. Shown by default, unlike the detail set below: the Start/End
+  // Date filters above already narrow a Search by this field, and a result
+  // set bounded by a date nobody can see on the row is how a change gets
+  // checked against the wrong letter. Null until a row has been written by
+  // the current backend, so it can render blank.
+  //
+  // dateFieldColumn, not fieldColumn: the backend sends this as a datetime,
+  // and the heading promises a date — see dateFieldColumn for why it trims
+  // rather than reformats.
+  dateFieldColumn("createdOn", "Created On"),
   // A Search can select several statuses at once, or none, and the rows
   // that come back are then indistinguishable in the file — a deactivated
   // account reads exactly like a live one. Closed set, so its filter
@@ -69,10 +81,12 @@ const COLUMNS: BankAccountsTableColumn[] = [
   fieldColumn("accountStatus", "Account Status", ACCOUNT_STATUSES),
 ];
 
-// Carried but switched off, so the default view stays the set this tab has
-// always shown. The NetSuite identifiers and the bank's own details are
-// only wanted when something is being chased down, and showing all
-// eighteen columns at once leaves every one of them too narrow to read.
+// Carried but switched off, so the default view stays the set a
+// reconciliation actually reads. The NetSuite identifiers and the bank's own
+// details are only wanted when something is being chased down, and showing
+// all nineteen columns at once leaves every one of them too narrow to read.
+// Created On is deliberately NOT in here — it is the field the Start/End
+// Date filters bound a Search by, so it belongs on the row.
 //
 // Typed against BankAccount rather than left as plain strings: an entry
 // that matches no column hides nothing at all, and silently showing a

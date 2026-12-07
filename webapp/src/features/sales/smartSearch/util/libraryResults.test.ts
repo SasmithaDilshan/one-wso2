@@ -92,7 +92,7 @@ describe("groupResults", () => {
     expect(groups.map((group) => group.documentId)).toEqual(["1128", "389", "781", "950", "1003"]);
   });
 
-  it("uses the Pitstop item's own title", () => {
+  it("uses the Flight Deck item's own title", () => {
     expect(groups.map((group) => group.title)).toEqual([
       "TEST",
       "WSO2Con 2025 - Regional Presentation",
@@ -102,7 +102,7 @@ describe("groupResults", () => {
     ]);
   });
 
-  it("falls back to the passage's own title when there is no Pitstop item", () => {
+  it("falls back to the passage's own title when there is no Flight Deck item", () => {
     const [group] = groupResults([DECK_SOURCE], [], "q");
     expect(group?.title).toBe("WSO2Con 2025 - Regional Presentation");
     expect(group?.content).toBeUndefined();

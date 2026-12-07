@@ -14,11 +14,11 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useMemo } from "react";
-import { Avatar, Chip, Dialog, DialogContent, DialogTitle, Divider, IconButton, Stack, Typography } from "@wso2/oxygen-ui";
+import { Chip, Dialog, DialogContent, DialogTitle, Divider, IconButton, Stack, Typography } from "@wso2/oxygen-ui";
 import { XIcon } from "@wso2/oxygen-ui-icons-react";
-import { useLeaveEmployees } from "@features/leave/api/useLeaveData";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import ParEmployeeHistoryView from "./ParEmployeeHistoryView";
+import ParPersonAvatar from "./ParPersonAvatar";
 
 // par-app's Review.tsx: "PAR HISTORY" opens EmployeeHistoryCard in a real
 // modal (CustomModal). This wraps the shared content (ParEmployeeHistoryView)
@@ -37,11 +37,7 @@ export default function ParLeadHistoryModal({
   /** Opened from People Ops' Admin View rather than a lead's review. */
   asAdmin?: boolean;
 }) {
-  const thumbnails = useLeaveEmployees();
-  const thumbnailByEmail = useMemo(
-    () => new Map(thumbnails.data?.map((e) => [e.workEmail, e.employeeThumbnail]) ?? []),
-    [thumbnails.data],
-  );
+  const thumbnailOf = useEmployeeThumbnails();
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="lg" fullWidth>
@@ -53,7 +49,9 @@ export default function ParLeadHistoryModal({
           <Chip
             label={employeeName}
             avatar={
-              <Avatar src={thumbnailByEmail.get(employeeEmail)} slotProps={{ img: { referrerPolicy: "no-referrer" } }} />
+              <ParPersonAvatar src={thumbnailOf(employeeEmail)}>
+                {employeeName.charAt(0).toUpperCase()}
+              </ParPersonAvatar>
             }
           />
         </Stack>

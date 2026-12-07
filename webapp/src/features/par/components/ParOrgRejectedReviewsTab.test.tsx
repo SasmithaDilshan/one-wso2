@@ -18,6 +18,12 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import type { ParCycle, ParRejectedReview } from "../api/types";
 
+// The employee directory, where photos come from.
+vi.mock("@features/leave/api/useLeaveData", () => ({
+  useLeaveEmployees: () => ({ data: DIRECTORY, isLoading: false, isError: false }),
+}));
+const DIRECTORY = [{ workEmail: "sam@example.com", employeeThumbnail: "https://photos.test/sam.jpg" }];
+
 const query = <T,>(data: T) => ({ data, isLoading: false, isError: false, error: null, refetch: vi.fn() });
 const rejected: ParRejectedReview[] = [
   { employeeEmail: "alex@example.com", reviewerEmail: "sam@example.com", isOfferedFeedback: "TRUE" },
@@ -46,6 +52,7 @@ describe("ParOrgRejectedReviewsTab", () => {
     expect(screen.getByText("Was offered a review by")).toBeInTheDocument();
     expect(screen.getByText("Requested a review from")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Restore the declined review" })).toHaveLength(2);
+    expect(document.querySelector('img[src="https://photos.test/sam.jpg"]')).toBeInTheDocument();
   });
 
   it("offers no Restore for a closed cycle", () => {

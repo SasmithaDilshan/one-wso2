@@ -31,6 +31,7 @@ import { engagementPaths } from "../engagementPaths";
 import { canApprove, canEditEngagement, canEditPending, isPaidType } from "../model/engagementAccess";
 import {
   changesOf,
+  END_BEFORE_START,
   engagementCode,
   formOf,
   inputOf,
@@ -47,7 +48,10 @@ import { EVENT_NATURES, NATURES } from "../model/statuses";
 import { HttpError } from "@api/http";
 import { CheckIcon } from "@wso2/oxygen-ui-icons-react";
 import { eaError } from "../api/engagementHttp";
+import { useUnsavedGuard } from "../components/useUnsavedGuard";
+import AllocationTypeLine from "../budgets/AllocationTypeLine";
 import { AccountSearchField, CampaignField, FundingSourcesField, LabelWithLock, SelectField } from "./formFields";
+import { CAMPAIGN_NONE, isNoCampaign } from "../model/campaign";
 
 /** Create Customer Engagement, or Create Internal Engagement / Marketing Event. */
 export function CreateEngagementPage(): JSX.Element {
@@ -81,7 +85,7 @@ export function EditEngagementPage({ pending: pendingMode = false }: { pending?:
   if (engagement.isPending) {
     return (
       <EaPage title={`Edit ${id}`} back={back}>
-        <Skeleton variant="rounded" height={420} />
+        <FormSkeleton />
       </EaPage>
     );
   }
@@ -156,13 +160,15 @@ function EngagementForm({
   const opportunity = opportunities.data?.find((o) => o.id === (edit ? edit.e.opportunityId : f.opportunityId));
   const lineItem = opportunity?.lineItems.find((l) => l.id === (edit ? edit.e.lineItemId : f.lineItemId));
   const campaignRequired = mkt && !isEdit;
-  // On edit the campaign changes while pending, or is added to an event that has none.
-  const campaignLocked = isEdit && !pendingEdit && Boolean(base.campaignId);
+  // On edit the campaign changes while pending, or is added to an event that has none (or is not campaign related).
+  const campaignLocked = isEdit && !pendingEdit && Boolean(base.campaignId) && !isNoCampaign(base.campaignId);
   const code = isEdit && !(pendingEdit && f.allocationType !== base.allocationType) ? edit!.e.code : engagementCode(f, { opportunity, lineItem, allocationType: allocTypeDef });
   const lockAfterApproval = isEdit && !pendingEdit;
+  const guard = useUnsavedGuard(JSON.stringify(f) !== JSON.stringify(base));
   const changes = isEdit ? changesOf(base, f, allocTypeDef ? Number(allocTypeDef.id) : undefined) : {};
   const changed = Object.keys(changes).length > 0;
 
+  const endError = errors.end ?? (!paid && f.start && f.end && f.end < f.start ? END_BEFORE_START : undefined);
   const set = <K extends keyof EngagementFormState>(key: K, value: EngagementFormState[K]) => {
     setF((prev) => ({ ...prev, [key]: value }));
     setErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev));
@@ -201,16 +207,12 @@ function EngagementForm({
     create.mutate({ body: inputOf(f, allocTypeDef ? Number(allocTypeDef.id) : undefined), idempotencyKey: idempotency.key }, {
       onSuccess: (created) => {
         idempotency.renew();
-        const id = created?.id ?? "";
-        if (cust) {
-          notify.showSuccess(`Engagement ${id} added successfully`);
-          navigate(id ? engagementPaths.engagement(id) : engagementPaths.engagements("customer"), { replace: true });
-        } else {
-          notify.showSuccess(`${mkt ? "Event" : "Engagement"} ${id} added successfully. It is waiting for approval`);
-          navigate(access.approvals ? engagementPaths.approvals(mkt ? "marketing" : "internal") : engagementPaths.engagements(mkt ? "marketing" : "internal"), {
-            replace: true,
-          });
-        }
+        const id = created?.id;
+        const noun = cust ? "Engagement" : mkt ? "Event" : "Engagement";
+        notify.showSuccess(`${noun}${id ? ` ${id}` : ""} added successfully${cust ? "" : ". It is waiting for approval"}`);
+        // Into the new record. Internal ones and events are waiting for approval, so they open on Details.
+        const list = engagementPaths.engagements(cust ? "customer" : mkt ? "marketing" : "internal");
+        navigate(id ? engagementPaths.engagement(id, cust ? "allocations" : "details") : access.approvals && !cust ? engagementPaths.approvals(mkt ? "marketing" : "internal") : list, { replace: true });
       },
       onError: (err) => {
         // NetSuite already has an event with this name: say so on the Event Name field.
@@ -288,7 +290,8 @@ function EngagementForm({
       chips={e ? <RequestStatusChip status={e.requestStatus} /> : undefined}
       subtitle={e ? `${e.id}, ${e.typeName}` : cust ? "Fields with a lock are filled from Salesforce." : undefined}
     >
-      <Card variant="outlined" sx={{ p: { xs: 2, sm: 3 }, maxWidth: 960 }}>
+      {/* A locked field is for reading only: a click does not focus or outline it. A long locked text still scrolls. */}
+      <Card variant="outlined" sx={{ p: { xs: 2, sm: 3 }, maxWidth: 960, "& .MuiInputBase-readOnly:not(.MuiInputBase-multiline)": { pointerEvents: "none" } }}>
         {ref.isError ? (
           <Failed what="the dropdown lists" error={ref.error} onRetry={() => void ref.refetch()} retrying={ref.isFetching} />
         ) : null}
@@ -385,7 +388,7 @@ function EngagementForm({
                         helperText={errors.title}
                       />
                       <CampaignField
-                        value={f.campaignId ? { id: f.campaignId, name: f.campaignName || f.campaignId } : null}
+                        value={f.campaignId ? (isNoCampaign(f.campaignId) ? CAMPAIGN_NONE : { id: f.campaignId, name: f.campaignName || f.campaignId }) : null}
                         disabled={campaignLocked}
                         required={!isEdit}
                         error={errors.campaignId}
@@ -413,28 +416,32 @@ function EngagementForm({
                   <Full>{area("description", "Description", 2)}</Full>
                 </>
               )}
-              <SelectField
-                label={mkt ? "Event Type" : "Allocation Type"}
-                required
-                value={f.allocationType}
-                options={(typeDef?.allocationTypes ?? []).map((a) => a.name)}
-                disabled={isEdit && !pendingEdit}
-                lock={isEdit && !pendingEdit}
-                lockTitle="Cannot be changed after creation"
-                error={errors.allocationType}
-                onChange={(v) => set("allocationType", v)}
-              />
+              <Box>
+                <SelectField
+                  label={mkt ? "Event Type" : "Allocation Type"}
+                  required
+                  value={f.allocationType}
+                  options={(typeDef?.allocationTypes ?? []).map((a) => a.name)}
+                  disabled={isEdit && !pendingEdit}
+                  lock={isEdit && !pendingEdit}
+                  lockTitle="Cannot be changed after creation"
+                  error={errors.allocationType}
+                  onChange={(v) => set("allocationType", v)}
+                />
+                <AllocationTypeLine type={allocTypeDef} />
+              </Box>
               <TextField size="small" label="Engagement Code" value={code} slotProps={{ input: { readOnly: true, sx: { fontFamily: "monospace" } } }} />
               <SelectField
                 label={mkt ? "Event Nature" : cust ? "Engagement On-site/Off-site" : "On-site/Off-site"}
                 required
-                placeholder={mkt ? "Select Event Nature" : "Select Location"}
+                placeholder={mkt ? "Select Event Nature" : "Select On-site or Off-site"}
                 value={f.nature}
                 options={mkt ? EVENT_NATURES : NATURES}
                 error={errors.nature}
                 onChange={(v) => set("nature", v)}
               />
               <SelectField
+                searchable
                 label="Country"
                 required
                 value={f.country}
@@ -469,6 +476,7 @@ function EngagementForm({
                     onChange={(v) => set("productUnit", v)}
                   />
                   <SelectField
+                    searchable
                     label="Sales Sub Region"
                     required={subRegionRequired}
                     value={f.subRegion}
@@ -503,9 +511,10 @@ function EngagementForm({
                 label={<LabelWithLock label="End Date" lock={paid} />}
                 value={f.end}
                 onChange={(ev) => set("end", ev.target.value)}
-                slotProps={{ inputLabel: { shrink: true }, input: { readOnly: paid } }}
-                error={Boolean(errors.end)}
-                helperText={errors.end}
+                // Dates before the start date are greyed out, and a start moved past a chosen end shows the error at once. The locked (paid) case is untouched.
+                slotProps={{ inputLabel: { shrink: true }, input: { readOnly: paid }, htmlInput: { min: f.start || undefined } }}
+                error={Boolean(endError)}
+                helperText={endError}
               />
               {cust && !isEdit ? (
                 <Full>
@@ -518,7 +527,7 @@ function EngagementForm({
               {isEdit && paid ? (
                 <Full>
                   <Button variant="outlined" size="small" onClick={fetchNewDates} disabled={update.isPending}>
-                    Fetch New Dates
+                    {update.isPending && update.variables?.fields?.refreshDatesFromSalesforce ? "Fetching New Dates…" : "Fetch New Dates"}
                   </Button>
                   <Hint>Refreshes the dates from the Salesforce line item.</Hint>
                 </Full>
@@ -581,7 +590,7 @@ function EngagementForm({
           </Alert>
         ) : null}
         <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1, borderTop: 1, borderColor: "divider", pt: 2, mt: 3 }}>
-          <Button onClick={() => navigate(back.to)} disabled={create.isPending || update.isPending}>
+          <Button onClick={() => guard.leave(back.to)} disabled={create.isPending || update.isPending}>
             {isEdit ? "Discard Changes" : "Cancel"}
           </Button>
           {isEdit && pendingEdit && e && canApprove(access.p, e.typeId) ? (
@@ -600,11 +609,12 @@ function EngagementForm({
           )}
         </Box>
       </Card>
+      {guard.prompt}
       {confirm && e ? (
         <EaDialog
           title={confirm === "approve" ? (mkt ? "Approve Event" : "Approve Engagement") : mkt ? "Update Event" : "Update Engagement"}
-          confirmLabel="Yes"
-          cancelLabel="No"
+          confirmLabel={confirm === "approve" ? "Approve" : mkt ? "Update Event" : "Update Engagement"}
+          busyLabel={confirm === "approve" ? "Approving…" : "Updating…"}
           busy={update.isPending}
           error={failure}
           onClose={() => setConfirm(null)}
@@ -634,6 +644,26 @@ function EngagementForm({
 
 function Grid({ children }: { children: ReactNode }) {
   return <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, gap: 2.25, alignItems: "start" }}>{children}</Box>;
+}
+
+/** The form while its engagement loads: the fields every kind has, each a real label over a bar the size of its input. */
+function FormSkeleton(): JSX.Element {
+  const field = (label: string, height = 40) => (
+    <Box key={label}>
+      <Typography sx={{ fontSize: 12, color: "text.secondary", mb: 0.5 }}>{label}</Typography>
+      <Skeleton variant="rounded" height={height} />
+    </Box>
+  );
+  return (
+    <Card variant="outlined" sx={{ p: { xs: 2, sm: 3 }, maxWidth: 960 }} aria-busy="true">
+      <Grid>
+        {["Engagement ID", "Allocation Type", "Engagement Code", "Country", "Start Date", "End Date"].map((label) => field(label))}
+        <Full>{field("Location Address", 88)}</Full>
+        <Full>{field("Engagement Scope", 157)}</Full>
+        <Full>{field("Comments", 65)}</Full>
+      </Grid>
+    </Card>
+  );
 }
 
 function Full({ children }: { children: ReactNode }) {

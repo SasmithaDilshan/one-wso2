@@ -208,13 +208,15 @@ export default function ProductsStep({ preview, onOpenMatrix }: ProductsStepProp
   const supportProducts = useProductsByIds(supportIds, currency, values.defaultPricebookId);
   const formulas = usePricingFormulas();
 
-  // D178: a renewal opportunity's own products in Salesforce, imported into
-  // Year 1, ready ones as they are, others changed in Add product first. Read
-  // here too, so the button can say why there's nothing to import.
+  // D178: the opportunity's own products in Salesforce, imported into Year 1,
+  // ready ones as they are, others changed in Add product first. Read here
+  // too, so the button can say why there's nothing to import. Any opportunity
+  // type (D185; renewals only before): Salesforce holds one per year today.
+  const hasOpportunity = Boolean(values.opportunityId);
   const [importing, setImporting] = useState(false);
   const [changing, setChanging] = useState<{ prefill: LinePrefill; salesforceLineId: string } | null>(null);
   const [changed, setChanged] = useState<ReadonlySet<string>>(new Set());
-  const importable = useOpportunityImport(values.opportunityId || null, currency, values.defaultPricebookId, isRenewal && ready);
+  const importable = useOpportunityImport(values.opportunityId || null, currency, values.defaultPricebookId, hasOpportunity && ready);
   const importBlocked = !ready
     ? "Set the quote's price book first."
     : importable.isPending
@@ -234,7 +236,7 @@ export default function ProductsStep({ preview, onOpenMatrix }: ProductsStepProp
   const supportIssues = supportProblems(values.lines, plans);
   const [premiumMenu, setPremiumMenu] = useState<{ anchor: HTMLElement; year: number } | null>(null);
   // The Products card's less used views (2026-11-24): grouped under "More"
-  // when there are two, so Import from opportunity stands out on a renewal.
+  // when there are two, so Import from opportunity stands out.
   const [moreMenu, setMoreMenu] = useState<HTMLElement | null>(null);
   const views: { label: string; icon: JSX.Element; onClick: () => void; disabled?: boolean; detail?: string }[] = [
     // D159: the products on the opportunities this renewal replaces.
@@ -485,11 +487,11 @@ export default function ProductsStep({ preview, onOpenMatrix }: ProductsStepProp
         title="Products"
         icon={<PackageIcon size={18} />}
         aside={
-          isRenewal || years.length > 1 || onOpenMatrix ? (
+          hasOpportunity || years.length > 1 || onOpenMatrix ? (
             <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-              {/* D178: the renewal opportunity's own products, imported: the
-                  card's main action on a renewal (2026-11-24). */}
-              {isRenewal ? (
+              {/* D178: the opportunity's own products, imported: the card's
+                  main action (2026-11-24), on any opportunity type (D185). */}
+              {hasOpportunity ? (
                 <Tooltip title={importBlocked}>
                   <span>
                     <Button
@@ -727,7 +729,7 @@ export default function ProductsStep({ preview, onOpenMatrix }: ProductsStepProp
           </MenuItem>
         ))}
       </Menu>
-      {isRenewal && ready ? (
+      {hasOpportunity && ready ? (
         <ImportOpportunityDialog
           open={importing}
           opportunityId={values.opportunityId}

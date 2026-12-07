@@ -17,6 +17,7 @@
 import { describe, expect, it } from "vitest";
 import {
   AMPLIFY_ADMIN_ITEM_ID,
+  AMPLIFY_PAST_LEADERBOARDS_ITEM_ID,
   AMPLIFY_CURRENT_POSTS_ITEM_ID,
   AMPLIFY_NEW_POST_ITEM_ID,
   AMPLIFY_POINTS_ITEM_ID,
@@ -137,5 +138,30 @@ describe("amplifyVisibility", () => {
     const v = amplifyVisibility(no, no, { review: yes, points: yes, admin: yes });
     expect(v.canSee(AMPLIFY_NEW_POST_ITEM_ID)).toBe(false);
     for (const id of AMPLIFY_DASHBOARD_ITEM_IDS) expect(v.canSee(id)).toBe(false);
+  });
+});
+
+describe("amplifyVisibility, Past Leaderboards", () => {
+  const none = { hasAccess: false, isResolving: false, retry };
+  const yes = { hasAccess: true, isResolving: false, retry };
+  const nonePo = { review: none, points: none, admin: none };
+  const allPo = { review: yes, points: yes, admin: yes };
+
+  it("shows Past Leaderboards to a CAN_ADMIN holder only", () => {
+    expect(amplifyVisibility(none, none, nonePo, yes).canSee(AMPLIFY_PAST_LEADERBOARDS_ITEM_ID)).toBe(true);
+    expect(amplifyVisibility(yes, yes, allPo, none).canSee(AMPLIFY_PAST_LEADERBOARDS_ITEM_ID)).toBe(false);
+    expect(amplifyVisibility(yes, yes, allPo).canSee(AMPLIFY_PAST_LEADERBOARDS_ITEM_ID)).toBe(false);
+  });
+
+  it("fails closed while the CAN_ADMIN check is resolving", () => {
+    const v = amplifyVisibility(none, none, nonePo, { hasAccess: true, isResolving: true, retry });
+    expect(v.canSee(AMPLIFY_PAST_LEADERBOARDS_ITEM_ID)).toBe(false);
+    expect(v.resolving).toBe(true);
+  });
+
+  it("doesn't open the other Amplify rows to a CAN_ADMIN holder without those grants", () => {
+    const v = amplifyVisibility(none, none, nonePo, yes);
+    for (const id of AMPLIFY_DASHBOARD_ITEM_IDS) expect(v.canSee(id)).toBe(false);
+    expect(v.canSee(AMPLIFY_ADMIN_ITEM_ID)).toBe(false);
   });
 });

@@ -35,7 +35,7 @@ import { LIBRARY_TOPICS, type LibraryTopic } from "../util/libraryTopics";
 import { belongsToSomethingElse } from "../util/libraryKeys";
 import { rise } from "../util/libraryMotion";
 import { useRecentSearches } from "../util/useLibraryStorage";
-import { SMART_SEARCH_LIBRARY_PATH } from "../smartSearchPaths";
+import { SMART_SEARCH_LIBRARY_PATH, SMART_SEARCH_SOURCE_NAME } from "../smartSearchPaths";
 import SearchBox from "./SearchBox";
 import WelcomeCard from "./WelcomeCard";
 
@@ -85,7 +85,7 @@ export default function LibraryStart({ onSearch }: LibraryStartProps): JSX.Eleme
     <Box ref={page}>
       <PerspectiveHeader
         title="Ask Sales"
-        subtitle="Ask a question in plain language. Ask Sales finds the exact page, slide, sheet or video moment in Pitstop content that answers it."
+        subtitle={`Ask a question in plain language. Ask Sales finds the exact page, slide, sheet or video moment in ${SMART_SEARCH_SOURCE_NAME} content that answers it.`}
       />
       <Box>
         <SearchBox
@@ -99,7 +99,7 @@ export default function LibraryStart({ onSearch }: LibraryStartProps): JSX.Eleme
         <Stack direction="row" spacing={0.75} sx={{ alignItems: "center", mt: 1, ml: 1, color: "text.secondary" }}>
           <LockIcon size={13} />
           <Typography variant="caption">
-            Searches Pitstop content only, and shows only what you are allowed to see.
+            Searches {SMART_SEARCH_SOURCE_NAME} content only, and shows only what you are allowed to see.
           </Typography>
         </Stack>
 

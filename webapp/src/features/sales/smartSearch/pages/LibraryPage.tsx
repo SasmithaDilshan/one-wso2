@@ -28,6 +28,7 @@ import {
   LIBRARY_QUERY_PARAM,
   SMART_SEARCH_LIBRARY_PATH,
   libraryPath,
+  SMART_SEARCH_SOURCE_NAME,
 } from "../smartSearchPaths";
 
 // The page is centred and capped, so it looks the same with the side menu open or collapsed, and on wide screens.
@@ -68,7 +69,7 @@ function LibraryContent(): JSX.Element {
 }
 
 /**
- * Sales — Library: plain-language search over Pitstop's content.
+ * Sales — Library: plain-language search over the sales content.
  * Without a backend URL it says which key to set and makes no request.
  */
 export default function LibraryPage(): JSX.Element {
@@ -77,7 +78,7 @@ export default function LibraryPage(): JSX.Element {
       <PageFrame>
         <PerspectiveHeader
           title="Ask Sales"
-          subtitle="Ask a question in plain language. Ask Sales finds the exact page, slide, sheet or video moment in Pitstop content that answers it."
+          subtitle={`Ask a question in plain language. Ask Sales finds the exact page, slide, sheet or video moment in ${SMART_SEARCH_SOURCE_NAME} content that answers it.`}
         />
         <Alert severity="info" sx={{ mt: 1.5 }}>
           Ask Sales isn&apos;t connected yet. Set <code>ONE_WSO2_SMART_SEARCH_BACKEND_URL</code> in{" "}

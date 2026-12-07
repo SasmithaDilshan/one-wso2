@@ -30,6 +30,7 @@ const state = vi.hoisted(() => {
   return {
     requests: {} as Record<string, unknown>,
     me: {} as Record<string, unknown>,
+    signedIn: undefined as { email: string } | undefined,
     lookups: {} as Record<string, unknown>,
     engagement: {} as Record<string, unknown>,
     attachments: {} as Record<string, unknown>,
@@ -45,6 +46,7 @@ vi.mock("../api/useProcurement", async () => {
   const { useSyncExternalStore } = await import("react");
   return {
     useRequest: (id?: string) => ({ data: state.requests[id ?? ""], isPending: false, isError: false, error: null, refetch: vi.fn() }),
+    useSignedInPerson: () => state.signedIn,
     useProcurementMe: () => useSyncExternalStore(state.subscribe, () => state.me),
     useProcurementLookups: () => useSyncExternalStore(state.subscribe, () => state.lookups),
     useEngagementCodes: () => useSyncExternalStore(state.subscribe, () => state.engagement),
@@ -57,7 +59,7 @@ vi.mock("../api/useProcurement", async () => {
   };
 });
 const person = { id: "lead@example.com", name: "Team Lead", email: "lead@example.com" };
-const me: ProcurementMe = { id: "me@example.com", name: "Me Myself", email: "me@example.com", roles: [], teamLead: person, approvalExempt: false };
+const me: ProcurementMe = { id: "me@example.com", name: "Me Myself", email: "me@example.com", roles: [], teamLead: person, approvalExempt: false, isApprover: false };
 const lookups: ProcurementLookups = { budgetCategories: [], businessUnits: [], products: [], regions: [] };
 
 const request = (id: string, patch: Partial<PurchaseRequest> = {}): PurchaseRequest => ({
@@ -101,6 +103,7 @@ function renderAt(path: string) {
 beforeEach(() => {
   state.requests = { "1": request("1"), "2": request("2") };
   state.me = query(me);
+  state.signedIn = me;
   state.lookups = query(lookups);
   state.engagement = query([]);
   state.attachments = query([]);
@@ -114,6 +117,37 @@ describe("RequestDetailPage", () => {
       expect(screen.queryByRole("button", { name: "Cancel request" }) !== null).toBe(offered);
       unmount();
     }
+  });
+
+  it("offers Cancel and Edit only to the requester, whatever the case of the email, and hides them when who you are is not known", () => {
+    state.signedIn = { email: "Other@example.com" };
+    const { unmount } = renderAt("/me/procurement/requests/1");
+    expect(screen.queryByRole("button", { name: "Cancel request" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit and resubmit" })).toBeNull();
+    unmount();
+    state.signedIn = undefined;
+    const second = renderAt("/me/procurement/requests/1");
+    expect(screen.queryByRole("button", { name: "Cancel request" })).toBeNull();
+    second.unmount();
+    state.signedIn = { email: "ME@example.com" };
+    renderAt("/me/procurement/requests/1");
+    expect(screen.getByRole("button", { name: "Cancel request" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit and resubmit" })).toBeInTheDocument();
+  });
+
+  it("still offers Cancel and Edit to the requester when the team lead lookup behind who you are fails", () => {
+    state.me = { ...query(), isError: true, error: new Error("Error retrieving the team lead."), refetch: vi.fn() };
+    renderAt("/me/procurement/requests/1");
+    expect(screen.getByRole("button", { name: "Cancel request" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit and resubmit" })).toBeInTheDocument();
+  });
+
+  it("tells the requester who is handling the request and how urgent it is, once either is set", () => {
+    renderAt("/me/procurement/requests/1");
+    expect(screen.queryByText(/Handled by|Priority P/)).not.toBeInTheDocument();
+    state.requests = { "1": request("1", { assignee: "buyer@example.com", priority: "P2" }) };
+    renderAt("/me/procurement/requests/1");
+    expect(screen.getByText("Handled by buyer@example.com · Priority P2")).toBeInTheDocument();
   });
 
   it("says who made the decision, and when it was a Procurement review", () => {
@@ -212,5 +246,26 @@ describe("RequestDetailPage", () => {
     expect(screen.getByRole("heading", { name: /Request 2/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cancel editing" })).toBeNull();
     expect(screen.getByRole("button", { name: "Edit and resubmit" })).toBeInTheDocument();
+  });
+
+  it("offers the requester a pencil to change the team lead only while the request waits for its first decision", () => {
+    const waiting = { decision: "pending" as const, notes: "", decidedAt: null, decidedBy: "", isOverride: false };
+    state.requests = { "3": request("3", { status: "submitted", teamLeadDecision: waiting }), "4": request("4") };
+    const first = renderAt("/me/procurement/requests/3");
+    expect(screen.getByRole("button", { name: "Change team lead" })).toBeInTheDocument();
+    first.unmount();
+    renderAt("/me/procurement/requests/4");
+    expect(screen.queryByRole("button", { name: "Change team lead" })).toBeNull();
+  });
+
+  it("says when who the viewer is could not be read, keeps the summary, and retries", async () => {
+    const user = userEvent.setup();
+    const refetch = vi.fn();
+    state.me = { data: undefined, isPending: false, isFetching: false, isError: true, error: new Error("Could not reach the server."), refetch };
+    renderAt("/me/procurement/requests/1");
+    expect(screen.getByText(/Who you are could not be read/)).toBeInTheDocument();
+    expect(screen.getByText("Request 1", { exact: false })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(refetch).toHaveBeenCalled();
   });
 });

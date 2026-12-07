@@ -38,6 +38,7 @@ import AssignEntityDialog from "./AssignEntityDialog";
 import EditMappingDialog from "./EditMappingDialog";
 import {
   availableEntities,
+  lockedReason,
   nodeStatusNote,
   sortBusinessUnits,
   sortNodes,
@@ -171,6 +172,17 @@ export default function HierarchyTab() {
       editing.level === "team" ? updateTeam : editing.level === "subTeam" ? updateSubTeam : updateUnit;
     await mutation.mutateAsync({ mappingId, payload });
     showSuccess(`${editing.node.name} updated`);
+    // As in the People App: switching off the selected team or sub team here
+    // closes its branch, rather than leaving its children on screen under a
+    // placement that's no longer active.
+    if (payload.isActive === false) {
+      if (editing.level === "team" && mappingId === selectedTeamMappingId) {
+        setSelectedTeamMappingId(null);
+        setSelectedSubTeamMappingId(null);
+      } else if (editing.level === "subTeam" && mappingId === selectedSubTeamMappingId) {
+        setSelectedSubTeamMappingId(null);
+      }
+    }
   }
 
   if (hierarchy.isError) {
@@ -196,6 +208,7 @@ export default function HierarchyTab() {
           border: 1,
           borderColor: "divider",
           borderRadius: 1,
+          bgcolor: "background.paper",
           overflow: "hidden",
           minHeight: 420,
         }}
@@ -214,6 +227,7 @@ export default function HierarchyTab() {
               dimmed={!bu.isActive}
               statusNote={bu.isActive ? null : "Deactivated"}
               hasChildren={bu.teams.length > 0}
+              lockedReason={lockedReason(bu, "business unit", "Business units")}
               onClick={() => selectBu(bu.id)}
             />
           ))}
@@ -241,6 +255,7 @@ export default function HierarchyTab() {
               dimmed={!team.isActive || !team.mappingIsActive}
               statusNote={nodeStatusNote(team)}
               hasChildren={team.subTeams.length > 0}
+              lockedReason={lockedReason(team, "team", "Teams")}
               onClick={() => selectTeam(team.mappingId)}
               onEdit={() => setEditing({ level: "team", node: team })}
             />
@@ -269,6 +284,7 @@ export default function HierarchyTab() {
               dimmed={!subTeam.isActive || !subTeam.mappingIsActive}
               statusNote={nodeStatusNote(subTeam)}
               hasChildren={subTeam.units.length > 0}
+              lockedReason={lockedReason(subTeam, "sub team", "Sub teams")}
               onClick={() => setSelectedSubTeamMappingId((prev) =>
                 prev === subTeam.mappingId ? null : subTeam.mappingId,
               )}
@@ -298,6 +314,7 @@ export default function HierarchyTab() {
               headEmail={unit.mappingHeadEmail}
               dimmed={!unit.isActive || !unit.mappingIsActive}
               statusNote={nodeStatusNote(unit)}
+              lockedReason={lockedReason(unit, "unit", "Units")}
               onEdit={() => setEditing({ level: "unit", node: unit })}
             />
           ))}
@@ -370,13 +387,17 @@ function Column({
 }) {
   return (
     <Box
-      sx={{
-        display: "flex",
-        flexDirection: "column",
-        minWidth: 0,
-        borderRight: last ? 0 : { md: 1 },
-        borderBottom: { xs: 1, md: 0 },
-        borderColor: "divider",
+      sx={(theme) => {
+        // Each line carries its colour: a breakpoint's width-only border would
+        // reset it to the text colour and win over a separate borderColor.
+        const line = `1px solid ${theme.palette.divider}`;
+        return {
+          display: "flex",
+          flexDirection: "column",
+          minWidth: 0,
+          borderRight: last ? 0 : { md: line },
+          borderBottom: { xs: line, md: 0 },
+        };
       }}
     >
       <Box
@@ -445,8 +466,9 @@ function Row({
   dimmed,
   statusNote,
   hasChildren,
-  onClick,
-  onEdit,
+  lockedReason: locked = null,
+  onClick: onClickProp,
+  onEdit: onEditProp,
 }: {
   name: string;
   headEmail: string;
@@ -454,10 +476,15 @@ function Row({
   dimmed?: boolean;
   statusNote: string | null;
   hasChildren?: boolean;
+  /** Set when the row can't be opened or edited here; shown as its tooltip. */
+  lockedReason?: string | null;
   onClick?: () => void;
   onEdit?: () => void;
 }) {
+  const onClick = locked ? undefined : onClickProp;
+  const onEdit = locked ? undefined : onEditProp;
   return (
+    <Tooltip title={locked ?? ""} placement="right" disableHoverListener={!locked}>
     <Box
       sx={{
         display: "flex",
@@ -549,7 +576,8 @@ function Row({
       )}
       {/* Only where there is something to drill into, so the affordance
           means "this goes somewhere" rather than decorating every row. */}
-      {hasChildren && <ChevronRightIcon size={14} opacity={0.45} />}
+      {hasChildren && !locked && <ChevronRightIcon size={14} opacity={0.45} />}
     </Box>
+    </Tooltip>
   );
 }

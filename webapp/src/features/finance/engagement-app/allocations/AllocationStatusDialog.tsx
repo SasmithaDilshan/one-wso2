@@ -15,38 +15,57 @@
 // under the License.
 
 import { useState, type JSX } from "react";
-import { MenuItem, Stack, TextField } from "@wso2/oxygen-ui";
+import { Box, MenuItem, Stack, TextField, Typography } from "@wso2/oxygen-ui";
+import { useBudgetHold } from "../budgets/useBudgetHold";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import type { Allocation, AllocationStatus } from "../api/engagementTypes";
 import { useSetAllocationStatus } from "../api/useEngagementMutations";
+import { useEngagementAccess } from "../api/useEngagementUserInfo";
 import EaDialog from "../components/EaDialog";
 import { FactsGrid } from "../components/Facts";
+import { statusCreatesTrip } from "../model/allocationForm";
 import { fmtDate } from "../model/format";
+import BudgetPreviewCard from "../budgets/BudgetPreviewCard";
+import { useAllocationTypeOf } from "../api/budgetApi";
+import { withBudgetNote } from "../budgets/budgetFormat";
 import { nextAllocationStatuses } from "../model/statuses";
 
-/** The legacy Update Allocation Status popup: the allocation's facts, the Clearance Status choices the legacy list offered from its current status (no pre-selection), and the comment (255). */
+/** The legacy Update Allocation Status popup: the allocation's facts, the Allocation Status choices the legacy list offered from its current status (no pre-selection), and the comment (255). */
 export default function AllocationStatusDialog({ allocation, onClose }: { allocation: Allocation; onClose: () => void }): JSX.Element {
   const [status, setStatus] = useState<AllocationStatus | "">("");
   const [comment, setComment] = useState(allocation.comment ?? "");
   const [error, setError] = useState<unknown>();
+  const [statusError, setStatusError] = useState("");
   const save = useSetAllocationStatus();
   const notify = useNotifications();
+  const { budgetStep, budgetsEnforcing } = useEngagementAccess();
   const a = allocation;
+  const typeId = useAllocationTypeOf(a.engagement.typeId, a.engagement.allocationType)?.id;
+  const { blocked, note, onBlockedChange } = useBudgetHold();
+  // After a rejected travel budget the allocation cannot go back towards Confirmed: adding the person again is what asks for a new approval. Only cancelling is left.
+  const budgetRejected = budgetsEnforcing && a.budget?.state === "Rejected";
+  const choices = nextAllocationStatuses(a.status).filter((s) => !budgetRejected || s === "Allocation Cancelled");
+  const trip = budgetStep && status !== "" && statusCreatesTrip(a, status);
   return (
     <EaDialog
       title="Update Allocation Status"
       subtitle={`${a.id} is ${a.status}`}
+      confirmLabel="Update Status"
+      confirmDisabled={blocked}
+      extraActions={note ? <Typography variant="caption" color="text.secondary">{note}</Typography> : undefined}
       busy={save.isPending}
       error={error}
       onClose={onClose}
+      dirty={status !== "" || comment !== (a.comment ?? "")}
       onConfirm={() => {
-        if (!status) return setError("Some fields need attention.");
+        setStatusError(status ? "" : "Select the new allocation status");
+        if (!status) return;
         setError(undefined);
         save.mutate(
           { id: a.id, status, comment },
           {
-            onSuccess: () => {
-              notify.showSuccess("Allocation status updated successfully");
+            onSuccess: (budget) => {
+              notify.showSuccess(withBudgetNote("Allocation status updated successfully", budgetsEnforcing ? budget : undefined));
               onClose();
             },
             onError: setError,
@@ -71,16 +90,23 @@ export default function AllocationStatusDialog({ allocation, onClose }: { alloca
           select
           required
           size="small"
-          label="Clearance Status"
+          label="Allocation Status"
           value={status}
+          error={Boolean(statusError)}
+          helperText={statusError}
           onChange={(e) => setStatus(e.target.value as AllocationStatus)}
         >
-          {nextAllocationStatuses(a.status).map((s) => (
+          {choices.map((s) => (
             <MenuItem key={s} value={s}>
               {s}
             </MenuItem>
           ))}
         </TextField>
+        {trip ? (
+          <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
+            <BudgetPreviewCard engagementId={a.engagement.id} travellerEmail={a.consultant.email} startDate={a.start} endDate={a.end} action="confirm" allocationTypeId={typeId} onBlockedChange={onBlockedChange} />
+          </Box>
+        ) : null}
         <TextField
           size="small"
           label="Comment"

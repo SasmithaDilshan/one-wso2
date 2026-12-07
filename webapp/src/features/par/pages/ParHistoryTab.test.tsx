@@ -16,7 +16,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import type { ParCycle } from "../api/types";
+import type { ParCycle, ParLegacyHistory } from "../api/types";
 
 const downloadPar2Pdf = vi.fn();
 const retryLookup = vi.fn();
@@ -42,7 +42,26 @@ vi.mock("../components/ParSelfReviewView", () => ({ default: () => null }));
 vi.mock("../components/Leadership360ResultsCard", () => ({ default: () => null }));
 vi.mock("../util/parPdf", () => ({ downloadPar2Pdf: (...args: unknown[]) => downloadPar2Pdf(...args) }));
 
-const { RealCycleDetail } = await import("./ParHistoryTab");
+vi.mock("@features/my/api/useMeProfile", () => ({
+  useMeProfile: () => ({ data: { userInfo: { workEmail: "me@example.com" } }, isLoading: false, isError: false }),
+}));
+let legacyRecords: ParLegacyHistory[] = [];
+vi.mock("../api/useLeadHistory", () => ({
+  useParLegacyHistory: () => ({ data: legacyRecords, isLoading: false, isError: false }),
+}));
+// The employee directory, where photos come from, and whether it was asked for.
+const directoryAsked = vi.fn();
+vi.mock("@features/leave/api/useLeaveData", () => ({
+  useLeaveEmployees: (enabled: boolean) => {
+    directoryAsked(enabled);
+    return { data: enabled ? [{ workEmail: "me@example.com", employeeThumbnail: "https://photos.test/me.jpg" }] : undefined };
+  },
+}));
+vi.mock("../components/ParLegacyRecordDetail", () => ({
+  default: ({ thumbnail }: { thumbnail?: string }) => <div>Legacy record, photo: {thumbnail ?? "none"}</div>,
+}));
+
+const { RealCycleDetail, default: ParHistoryTab } = await import("./ParHistoryTab");
 
 const cycle = { parCycleId: 4 } as ParCycle;
 
@@ -50,6 +69,8 @@ beforeEach(() => {
   downloadPar2Pdf.mockReset();
   retryLookup.mockReset();
   leadership360 = { data: undefined, isLoading: false };
+  legacyRecords = [];
+  directoryAsked.mockReset();
 });
 
 describe("History's PAR 2.0 record", () => {
@@ -72,5 +93,17 @@ describe("History's PAR 2.0 record", () => {
     expect(screen.getByText(/Couldn't load your Leadership 360° results for the PDF/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(retryLookup).toHaveBeenCalled();
+  });
+});
+
+describe("History's legacy record", () => {
+  it("shows your photo on it, looking it up only once one is opened", () => {
+    legacyRecords = [
+      { legacyHeaderId: 1, employeeEmail: "me@example.com", cycleName: "2023 Performance Evaluation - H1" } as ParLegacyHistory,
+    ];
+    render(<ParHistoryTab />);
+    expect(directoryAsked).not.toHaveBeenCalledWith(true);
+    fireEvent.click(screen.getByRole("button", { name: /^Open .* review$/ }));
+    expect(screen.getByText("Legacy record, photo: https://photos.test/me.jpg")).toBeInTheDocument();
   });
 });

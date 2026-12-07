@@ -21,9 +21,18 @@ import { describeError } from "@api/errors";
 import { RequestStatusChip } from "../components/ProcurementChips";
 import DecisionNotice from "../components/DecisionNotice";
 import SavedRequestSummary from "../components/SavedRequestSummary";
+import TeamLeadEdit from "../components/TeamLeadEdit";
 import RequestForm from "../request-form/RequestForm";
 import { draftFromRequest } from "../request-form/requestFormModel";
-import { useAttachments, useProcurementLookups, useProcurementMe, useRequest, useResubmitRequest, useCancelRequest } from "../api/useProcurement";
+import {
+  useAttachments,
+  useProcurementLookups,
+  useProcurementMe,
+  useRequest,
+  useResubmitRequest,
+  useCancelRequest,
+  useSignedInPerson,
+} from "../api/useProcurement";
 import { procurementPaths } from "../procurementPaths";
 import type { PurchaseRequest } from "../types";
 
@@ -79,10 +88,13 @@ export default function RequestDetailPage() {
 function RequestDetailContent() {
   const { requestId } = useParams();
   const request = useRequest(requestId);
+  const me = useProcurementMe();
+  const signedIn = useSignedInPerson();
   const [editing, setEditing] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const cancel = useCancelRequest(requestId ?? "");
   const data = request.data;
+  const isRequester = !!data && !!signedIn && data.requester.email.toLowerCase() === signedIn.email.toLowerCase();
 
   return (
     <>
@@ -94,12 +106,12 @@ function RequestDetailContent() {
         {data && !editing && (
           <Stack direction="row" spacing={2} alignItems="center">
             <RequestStatusChip status={data.status} />
-            {(data.status === "submitted" || data.status === "rejected") && (
+            {isRequester && (data.status === "submitted" || data.status === "rejected") && (
               <Button color="inherit" variant="outlined" onClick={() => setConfirmingCancel(true)}>
                 Cancel request
               </Button>
             )}
-            {data.status === "rejected" && (
+            {isRequester && data.status === "rejected" && (
               <Button variant="contained" onClick={() => setEditing(true)}>
                 Edit and resubmit
               </Button>
@@ -148,6 +160,23 @@ function RequestDetailContent() {
         {data && (
           <Stack spacing={2}>
             <DecisionNotice request={data} />
+            {!editing && (data.assignee || data.priority) && (
+              <Typography variant="body2" color="text.secondary">
+                {[data.assignee && `Handled by ${data.assignee}`, data.priority && `Priority ${data.priority}`].filter(Boolean).join(" · ")}
+              </Typography>
+            )}
+            {!editing && !me.data && me.isError && (
+              <Alert
+                severity="error"
+                action={
+                  <Button color="inherit" size="small" onClick={() => void me.refetch()}>
+                    Retry
+                  </Button>
+                }
+              >
+                Who you are could not be read, so the actions for you are hidden. {describeError(me.error)}
+              </Alert>
+            )}
             {editing ? (
               <>
                 <Button color="inherit" variant="outlined" onClick={() => setEditing(false)} sx={{ alignSelf: "flex-start" }}>
@@ -160,7 +189,7 @@ function RequestDetailContent() {
                 {data.status !== "rejected" && (
                   <Alert severity="info">This request is read-only in its current state.</Alert>
                 )}
-                <SavedRequestSummary request={data} />
+                <SavedRequestSummary request={data} requesterAction={me.data ? <TeamLeadEdit request={data} me={me.data.email} /> : undefined} />
               </>
             )}
           </Stack>

@@ -39,7 +39,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 export interface ComposeVariables {
   /** What was searched for, so the message is about what the seller was looking for. */
   query: string;
-  /** The Pitstop content ids of the results to write from, best match first. */
+  /** The Flight Deck content ids of the results to write from, best match first. */
   documentIds: string[];
   intent: ComposeIntent;
   /** What the seller needs it for, in their own words. Only for "custom", where it is required. */

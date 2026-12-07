@@ -18,6 +18,7 @@ import type { JSX } from "react";
 import { Box, Button, Paper, Stack, Typography } from "@wso2/oxygen-ui";
 import { CompassIcon } from "@wso2/oxygen-ui-icons-react";
 import { useIntroCard } from "../util/useLibraryStorage";
+import { SMART_SEARCH_SOURCE_NAME } from "../smartSearchPaths";
 
 /** Said once, the first time someone opens the Library; dismissed for good with one click. */
 export default function WelcomeCard(): JSX.Element | null {
@@ -32,7 +33,7 @@ export default function WelcomeCard(): JSX.Element | null {
         <Box sx={{ flex: 1 }}>
           <Typography variant="subtitle2">New in Sales: Ask Sales</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            Ask a question about Pitstop content and jump straight to the right page, slide or video moment.
+            Ask a question about {SMART_SEARCH_SOURCE_NAME} content and jump straight to the right page, slide or video moment.
           </Typography>
         </Box>
         <Button size="small" onClick={dismiss}>

@@ -16,7 +16,8 @@
 
 import { BACKEND_BASE_URL } from "@features/security/grc/shim/apiConfig";
 import { toDateOnlyString } from "@features/security/grc/utils/dateTime";
-import type { AddRiskFormValues } from "../pages/add-risk/types";
+import { suggestionsToSend } from "../pages/add-risk/suggestionBasis";
+import type { AddRiskFormValues, LikelihoodLevel } from "../pages/add-risk/types";
 
 // ── Response types (mirror Go models) ─────────────────────────────────────────
 
@@ -339,6 +340,26 @@ export interface RiskDetail {
   // Only present on a single-risk fetch; list responses omit it, because it is
   // meaningless without one register in hand.
   effective_privileges: string[];
+  // Set when this risk has an unresolved LIKELIHOOD suggestion on record —
+  // written by the quarterly re-check sweep when live evidence no longer
+  // matches the Gross score on file. Render as an in-page "this risk's score
+  // may need reassessment" banner; there is no email for this, by design
+  // (see docs/plans/auto-categorisation-plan.md). Only present on a
+  // single-risk fetch, same reasoning as effective_privileges.
+  pending_likelihood_suggestion: RiskAISuggestion | null;
+}
+
+// Mirrors model.Suggestion on the backend.
+export interface RiskAISuggestion {
+  id: number;
+  risk_id: number;
+  feature: string;
+  suggested_value: string;
+  suggested_reason: string;
+  confidence: string;
+  status: string;
+  created_at: string;
+  decided_at: string | null;
 }
 
 export interface ListRisksParams {
@@ -424,6 +445,15 @@ export interface CreateAssessmentPayload {
   implementation_date?: string;
   assigner_id?: number;
   action_owner_id?: number;
+  // Residual counterpart to buildCreateRiskPayload's ai_likelihood_suggestion
+  // (Gross). The Reassess dialog's "Suggest Likelihood" button fills it, and it
+  // is sent only while the risk's inputs still match what the suggestion was
+  // made for.
+  ai_likelihood_suggestion?: {
+    score: number;
+    reason: string;
+    confidence: "high" | "medium" | "low";
+  };
 }
 
 // ── Dashboard types (mirror model/dashboard.go) ────────────────────────────────
@@ -740,6 +770,101 @@ export async function fetchRiskCategories(authFetch: AuthFetch): Promise<RiskCat
   return handleResponse<RiskCategory[]>(res);
 }
 
+export interface SuggestCategoryResult {
+  category_id: number;
+  category_name: string;
+  reason: string;
+  confidence: "high" | "medium" | "low";
+}
+
+// suggestCategory is stateless on the backend — nothing is persisted until
+// the risk itself is saved (see model.AICategorySuggestion's doc comment on
+// the backend). Responds 404 when AI_CATEGORIZATION_ENABLED is off; the
+// caller (BasicInformationStep) shows that as an inline message, not a crash.
+export async function suggestCategory(
+  authFetch: AuthFetch,
+  title: string,
+  description: string,
+  complianceReferenceIds: number[],
+): Promise<SuggestCategoryResult> {
+  const res = await authFetch(`${BACKEND_BASE_URL}/api/v1/risks/categories/suggest`, {
+    method: "POST",
+    body: JSON.stringify({
+      title,
+      description,
+      compliance_reference_ids: complianceReferenceIds,
+    }),
+  });
+  return handleResponse<SuggestCategoryResult>(res);
+}
+
+export interface SuggestLikelihoodResult {
+  score: LikelihoodLevel;
+  reason: string;
+  confidence: "high" | "medium" | "low";
+}
+
+// suggestLikelihood is stateless on the backend, same reasoning as
+// suggestCategory — nothing is persisted until the risk (Gross) or
+// reassessment (Residual) itself is saved. Used for both: same six inputs
+// either way, only what the caller does with the result differs. Responds
+// 404 when AI_LIKELIHOOD_ENABLED is off.
+export async function suggestLikelihood(
+  authFetch: AuthFetch,
+  title: string,
+  description: string,
+  impactDescription: string,
+  complianceReferenceIds: number[],
+  categoryId: number,
+  sourceRegisterId: number,
+): Promise<SuggestLikelihoodResult> {
+  const res = await authFetch(`${BACKEND_BASE_URL}/api/v1/risks/likelihood/suggest`, {
+    method: "POST",
+    body: JSON.stringify({
+      title,
+      description,
+      impact_description: impactDescription,
+      compliance_reference_ids: complianceReferenceIds,
+      category_id: categoryId,
+      source_register_id: sourceRegisterId,
+    }),
+  });
+  return handleResponse<SuggestLikelihoodResult>(res);
+}
+
+export interface SuggestActionPlanResult {
+  description: string;
+  reason: string;
+  confidence: "high" | "medium" | "low";
+}
+
+// suggestActionPlan is stateless on the backend, same reasoning as
+// suggestCategory/suggestLikelihood — nothing is persisted until the risk
+// (Add Risk) or action plan (ActionPlanDialog) itself is saved. Reasons
+// purely from the risk's own text (Title/Description/Category/Compliance
+// References/Treatment Strategy) — no web lookups. Responds 404 when
+// AI_ACTION_PLAN_ENABLED is off.
+export async function suggestActionPlan(
+  authFetch: AuthFetch,
+  title: string,
+  description: string,
+  categoryId: number,
+  complianceReferenceIds: number[],
+  treatmentStrategy: string,
+): Promise<SuggestActionPlanResult> {
+  const res = await authFetch(`${BACKEND_BASE_URL}/api/v1/risks/action-plans/suggest`, {
+    method: "POST",
+    body: JSON.stringify({
+      title,
+      description,
+      category_id: categoryId,
+      compliance_reference_ids: complianceReferenceIds,
+      treatment_strategy: treatmentStrategy,
+    }),
+  });
+  return handleResponse<SuggestActionPlanResult>(res);
+}
+
 // fetchManagementApprovers / fetchRiskOwnerCandidates return every user who
 // already holds the grant their approval action requires — GLOBAL, or scoped
 // to one of teamIds (pass the chosen source register and/or assignment team).
@@ -822,6 +947,9 @@ export async function fetchNextSequenceID(
 // ── Build the POST /api/v1/risks payload from the form values ──────────────────
 
 export function buildCreateRiskPayload(data: AddRiskFormValues): Record<string, unknown> {
+  // Only suggestions that still describe the form being saved; see
+  // suggestionBasis.ts.
+  const ai = suggestionsToSend(data);
   return {
     year: data.year,
     quarter: data.quarter,
@@ -830,6 +958,13 @@ export function buildCreateRiskPayload(data: AddRiskFormValues): Record<string, 
     risk_description: data.riskDescription,
     compliance_reference_ids: data.complianceReferences,
     risk_category_ids: data.riskCategory !== "" ? [data.riskCategory] : undefined,
+    ai_category_suggestion: ai.category
+      ? {
+          category_id: ai.category.categoryId,
+          reason: ai.category.reason,
+          confidence: ai.category.confidence,
+        }
+      : undefined,
     identified_by_type: data.identifiedByType,
     identified_by_name: data.identifiedByName !== "" ? data.identifiedByName : undefined,
     // Only meaningful (and only required by the backend) for EMPLOYEE — the
@@ -843,6 +978,13 @@ export function buildCreateRiskPayload(data: AddRiskFormValues): Record<string, 
     risk_identified_date: toDateOnlyString(data.riskIdentifiedDate),
     likelihood: data.likelihood,
     impact: data.impact,
+    ai_likelihood_suggestion: ai.likelihood
+      ? {
+          score: ai.likelihood.score,
+          reason: ai.likelihood.reason,
+          confidence: ai.likelihood.confidence,
+        }
+      : undefined,
     impact_description: data.impactDescription,
     implementation_date: toDateOnlyString(data.implementationDate),
     reassessment_date: toDateOnlyString(data.reassessmentDate),
@@ -851,6 +993,14 @@ export function buildCreateRiskPayload(data: AddRiskFormValues): Record<string, 
     management_approver_id: data.managementApprover !== "" ? data.managementApprover : undefined,
     action_owner_id: data.actionOwner !== "" ? data.actionOwner : undefined,
     action_plan_description: data.actionPlanDescription,
+    ai_action_plan_suggestion: ai.actionPlan
+      ? {
+          description: ai.actionPlan.description,
+          reason: ai.actionPlan.reason,
+          confidence: ai.actionPlan.confidence,
+          used: ai.actionPlan.used,
+        }
+      : undefined,
     action_steps: data.actionSteps.map((s) => ({ description: s.description })),
     treatment_strategy: data.treatmentStrategy,
     risk_acceptor: data.riskAcceptor || undefined,
@@ -935,6 +1085,177 @@ export async function deleteRiskEvidence(authFetch: AuthFetch, riskId: number, f
     method: "DELETE",
   });
   return handleResponse<void>(res);
+}
+
+// ── Bulk risk import (Compliance Admin) ───────────────────────────────────────
+//
+// A CSV is dry-run first, and imported only if that dry run finished with
+// nothing rejected. A run is one request: the upload stays open and the server
+// streams its progress, then the result, as one JSON object per line. Nothing is
+// kept on the server between requests. If the connection drops the run stops;
+// an import resumes where it stopped when the same file is run again.
+//
+// The backend re-validates the whole file on an import and writes nothing if any
+// row is rejected, so the dry run first is the admin's preview, not the guard.
+
+export type BulkImportMode = "dry_run" | "import";
+
+export interface BulkImportFinding {
+  migration_id: number;
+  csv_row: number;
+  risk_title: string;
+  severity: "REJECT" | "WARN" | "MISMATCH";
+  failure: string;
+  detail: string;
+}
+
+export interface BulkImportCounts {
+  migrated: number;
+  skipped: number;
+  rejects: number;
+  warnings: number;
+  mismatches: number;
+  // Set by a dry run (plan_known): the rows an import would write, and the rows
+  // an earlier import already completed, which it would skip.
+  to_write?: number;
+  already_done?: number;
+  plan_known?: boolean;
+}
+
+// The result's files, as text. A file with nothing to say is absent.
+export interface BulkImportFiles {
+  errors_csv?: string;
+  report?: string;
+  risk_codes_csv?: string;
+}
+
+export interface BulkImportResult {
+  mode: BulkImportMode;
+  register_id: number;
+  register_name: string;
+  template: RegisterTemplate;
+  file_name: string;
+  file_sha256: string;
+  outcome: "clean" | "completed_with_findings" | "aborted";
+  rows: number;
+  counts: BulkImportCounts;
+  findings?: BulkImportFinding[];
+  findings_truncated?: boolean;
+  files?: BulkImportFiles;
+}
+
+export interface BulkImportProgress {
+  // preflight | parse | resolve | write | verify
+  phase: string;
+  done: number;
+  total: number;
+}
+
+type BulkImportEvent =
+  | ({ type: "progress" } & BulkImportProgress)
+  | { type: "ping" }
+  | ({ type: "result" } & BulkImportResult)
+  | { type: "error"; message: string; reference?: string };
+
+export const BULK_IMPORT_CONNECTION_LOST =
+  "The connection closed before the run finished. Nothing is lost: run the same file again to continue.";
+
+// A file response: the bytes and the name the server gave them.
+async function readFileResponse(res: Response, fallbackName: string): Promise<{ blob: Blob; fileName: string }> {
+  if (!res.ok) {
+    // Errors come back as JSON, same as every other endpoint.
+    return handleResponse<never>(res);
+  }
+  const disposition = res.headers.get("Content-Disposition") ?? "";
+  const fileName = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition)?.[1] ?? fallbackName;
+  return { blob: await res.blob(), fileName };
+}
+
+// The header row for the register's template: only the columns that register
+// needs. It has no example row, so nothing in it can be imported by mistake.
+export async function downloadBulkImportTemplate(
+  authFetch: AuthFetch,
+  registerId: number,
+): Promise<{ blob: Blob; fileName: string }> {
+  const res = await authFetch(`${BACKEND_BASE_URL}/api/v1/risks/bulk-import/template?register_id=${registerId}`);
+  return readFileResponse(res, "risk-import-template.csv");
+}
+
+// Runs a dry run or an import and resolves with its result. onProgress is called
+// as the server reports how far it has got.
+//
+// Rejects with the server's message when the upload is refused (wrong file type,
+// too large, another import running) or the run stops with an error, and with
+// BULK_IMPORT_CONNECTION_LOST when the stream ends without a result: the browser
+// cannot tell a cut connection from a stopped server, and the remedy for both is
+// to run the same file again.
+export async function runBulkImport(
+  authFetch: AuthFetch,
+  params: {
+    registerId: number;
+    mode: BulkImportMode;
+    file: File;
+    acknowledgeWarnings?: boolean;
+    signal?: AbortSignal;
+    onProgress?: (p: BulkImportProgress) => void;
+  },
+): Promise<BulkImportResult> {
+  const form = new FormData();
+  form.append("register_id", String(params.registerId));
+  form.append("mode", params.mode);
+  if (params.acknowledgeWarnings) form.append("acknowledge_warnings", "true");
+  form.append("file", params.file, params.file.name);
+
+  const res = await authFetch(`${BACKEND_BASE_URL}/api/v1/risks/bulk-import`, {
+    method: "POST",
+    body: form,
+    signal: params.signal,
+  });
+  // Refusals before the run starts are ordinary JSON errors.
+  if (!res.ok) return handleResponse<never>(res);
+
+  const out: { result: BulkImportResult | null } = { result: null };
+  const handleLine = (line: string): void => {
+    const text = line.trim();
+    if (!text) return;
+    let event: BulkImportEvent;
+    try {
+      event = JSON.parse(text) as BulkImportEvent;
+    } catch {
+      return; // not one of ours (a proxy's note, say); the end of the stream still decides
+    }
+    if (event.type === "progress") params.onProgress?.(event);
+    else if (event.type === "result") out.result = event;
+    else if (event.type === "error") throw new Error(event.message);
+  };
+
+  const reader = res.body?.getReader();
+  if (!reader) {
+    // No streaming support: the whole body is read at once, then handled.
+    for (const line of (await res.text()).split("\n")) handleLine(line);
+  } else {
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      let chunk: ReadableStreamReadResult<Uint8Array>;
+      try {
+        chunk = await reader.read();
+      } catch (e: unknown) {
+        if (params.signal?.aborted) throw e;
+        throw new Error(BULK_IMPORT_CONNECTION_LOST);
+      }
+      if (chunk.done) break;
+      buffer += decoder.decode(chunk.value, { stream: true });
+      for (let nl = buffer.indexOf("\n"); nl >= 0; nl = buffer.indexOf("\n")) {
+        handleLine(buffer.slice(0, nl));
+        buffer = buffer.slice(nl + 1);
+      }
+    }
+    handleLine(buffer + decoder.decode());
+  }
+
+  if (!out.result) throw new Error(BULK_IMPORT_CONNECTION_LOST);
+  return out.result;
 }
 
 // The filter half of ListRisksParams as a query string — everything but paging.
@@ -1126,7 +1447,21 @@ export async function fetchActionPlans(authFetch: AuthFetch, riskId: number): Pr
 export async function createActionPlan(
   authFetch: AuthFetch,
   riskId: number,
-  payload: { description: string; action_owner_id: number | null; steps: string[] },
+  payload: {
+    description: string;
+    action_owner_id: number | null;
+    steps: string[];
+    // Suggestion snapshot, same shape/purpose as buildCreateRiskPayload's
+    // ai_action_plan_suggestion — present only when the caller asked for a
+    // suggestion on this plan at all (see AIActionPlanSuggestion's doc
+    // comment on the Add Risk wizard's counterpart in pages/add-risk/types.ts).
+    ai_action_plan_suggestion?: {
+      description: string;
+      reason: string;
+      confidence: "high" | "medium" | "low";
+      used: boolean;
+    };
+  },
 ): Promise<ActionPlan> {
   const res = await authFetch(`${BACKEND_BASE_URL}/api/v1/risks/${riskId}/action-plans`, {
     method: "POST",
@@ -1136,6 +1471,7 @@ export async function createActionPlan(
       // Steps are created atomically with the plan on the backend, so a
       // failure can't leave an orphaned, stepless plan behind.
       steps: payload.steps,
+      ai_action_plan_suggestion: payload.ai_action_plan_suggestion,
     }),
   });
   return handleResponse<ActionPlan>(res);

@@ -35,9 +35,14 @@ import {
   useFieldDefs,
   useMemberStatuses,
   useSaveFields,
+  useSaveStatusOrder,
   useUpdateStatus,
 } from "../../api/useEvents";
 import type { FieldDef } from "../../events/eventsTypes";
+import GeographySync from "../../events/components/GeographySync";
+import LeadTypeOrder from "../../events/components/LeadTypeOrder";
+import PicklistSync from "../../events/components/PicklistSync";
+import FlaggedTitles from "../../events/components/FlaggedTitles";
 import NewStatusDialog from "../../events/components/NewStatusDialog";
 import StatusEditor from "../../events/components/StatusEditor";
 import { primaryBtn, quietBtn } from "../../events/components/eventsStyles";
@@ -76,6 +81,7 @@ export default function EventsSettingsPage() {
   const deleteStatus = useDeleteStatus();
   const duplicateStatus = useDuplicateStatus();
   const saveFields = useSaveFields();
+  const saveOrder = useSaveStatusOrder();
 
   const [wanted, setWanted] = useState<string>("");
   const [adding, setAdding] = useState(false);
@@ -224,6 +230,15 @@ export default function EventsSettingsPage() {
             </Box>
           )}
 
+          {statuses.length > 1 && (
+            <LeadTypeOrder
+              statuses={statuses}
+              onSave={async (names) => {
+                await saveOrder.mutateAsync(names);
+              }}
+            />
+          )}
+
           <NewStatusDialog
             // Keyed on each open so the dialog's fields start empty.
             key={adding ? "open" : "closed"}
@@ -237,6 +252,12 @@ export default function EventsSettingsPage() {
           />
         </Box>
       )}
+
+      {/* Outside the member-status branch: they read their own endpoints, so a failure to
+          load the statuses or columns doesn't take the reference syncs away with it. */}
+      <PicklistSync />
+      <GeographySync />
+      <FlaggedTitles />
     </MarketingOpsShell>
   );
 }

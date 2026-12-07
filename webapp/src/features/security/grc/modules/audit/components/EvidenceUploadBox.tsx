@@ -20,6 +20,7 @@ import { useRef, useState, type JSX } from "react";
 import { useSubmitEvidence } from "@features/security/grc/modules/audit/api/useSubmitEvidence";
 import { useAddEvidenceFiles } from "@features/security/grc/modules/audit/api/useAddEvidenceFiles";
 import { useSubmitPopulation } from "@features/security/grc/modules/audit/api/useSubmitPopulation";
+import ConfirmCheckboxDialog from "@features/security/grc/modules/audit/components/ConfirmCheckboxDialog";
 import { useAuditPrivileges } from "@features/security/grc/modules/audit/hooks/useAuditPrivileges";
 import { AuditPrivilege } from "@features/security/grc/modules/audit/privileges";
 
@@ -59,6 +60,13 @@ interface EvidenceUploadBoxProps {
    * submission / post-rejection resubmission case).
    */
   evidenceMode?: "new" | "append";
+  /**
+   * Whether Submit asks for confirmation first. Pass false for "Add Files"
+   * style callers that only add to a submission already made (the population
+   * "Add Files" case); evidence "Add Files" is already skipped via
+   * evidenceMode="append". Defaults to true (initial submit / resubmit).
+   */
+  confirmSubmit?: boolean;
 }
 
 /**
@@ -76,12 +84,14 @@ export default function EvidenceUploadBox({
   onSubmitted,
   phase = "evidence",
   evidenceMode = "new",
+  confirmSubmit = true,
 }: EvidenceUploadBoxProps): JSX.Element {
   const [files, setFiles] = useState<File[]>([]);
   const [sizeError, setSizeError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [attestation, setAttestation] = useState("");
   const [skipAiValidation, setSkipAiValidation] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   // dragenter/dragleave also fire when the cursor crosses child elements, so
   // count them or the highlight flickers once file rows live inside the box.
@@ -95,6 +105,7 @@ export default function EvidenceUploadBox({
     : evidenceMode === "append" ? addEvidenceFiles
     : submitEvidence;
   const busy = submit.isPending;
+  const needsConfirmation = confirmSubmit && evidenceMode !== "append";
   // Fileless completion, gated differently per phase: evidence restricts it to
   // ManageControls admins (a control-level exception); population is open to
   // whoever can submit population files at all, matching sample selection's
@@ -303,11 +314,21 @@ export default function EvidenceUploadBox({
         disableElevation
         startIcon={busy ? <CircularProgress size={15} color="inherit" /> : <FileUp size={15} />}
         disabled={submitDisabled}
-        onClick={handleSubmit}
+        // "Add Files" only adds to a submission already made, so it is not a phase submission.
+        onClick={needsConfirmation ? () => setConfirmOpen(true) : handleSubmit}
         sx={{ textTransform: "none", fontWeight: 600 }}
       >
         {busy ? "Uploading…" : buttonLabel}
       </Button>
+      <ConfirmCheckboxDialog
+        open={confirmOpen}
+        title={`${buttonLabel}?`}
+        message={`Are you sure you want to ${buttonLabel.toLowerCase()}? This moves the control to the next phase.`}
+        checkboxLabel="I confirm I want to proceed"
+        confirmLabel={buttonLabel}
+        onConfirm={handleSubmit}
+        onClose={() => setConfirmOpen(false)}
+      />
     </Box>
   );
 }

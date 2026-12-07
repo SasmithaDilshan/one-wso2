@@ -18,7 +18,7 @@ import { describe, expect, it } from "vitest";
 import type { Person, PurchaseRequestInput } from "../types";
 import type { BackendRequestDetail } from "./backendTypes";
 import { draftFromRequest, draftToInput, emptyDraft, emptyEvent } from "../request-form/requestFormModel";
-import { toBudgetApprovers, toChoices, toEngagementChoices, toMe, toApprovalItem, toBackendStatus, toNewDecision, toNewRequest, toQueueItem, toRequest, toSummary } from "./backendMapping";
+import { toBackendScopes, toBudgetApproverSettings, toReferenceSettings, toBudgetApprovers, toChoices, toEngagementChoices, toMe, toApprovalItem, toBackendStatus, toNewDecision, toNewOverride, toNewRequest, toQueueItem, toRequest, toSummary } from "./backendMapping";
 
 const signedIn: Person = { id: "me@example.com", name: "Me Myself", email: "me@example.com" };
 
@@ -210,13 +210,14 @@ describe("backend mapping", () => {
   });
 
   it("builds the signed-in user from the token and the backend's roles and team lead", () => {
-    expect(toMe({ email: "me@example.com", roles: ["procurement_user"] }, { approvalExempt: false, teamLead: { email: "lead@example.com", name: "Lead" } }, signedIn)).toMatchObject({
+    expect(toMe({ email: "me@example.com", roles: ["procurement_user"], isApprover: true }, { approvalExempt: false, teamLead: { email: "lead@example.com", name: "Lead" } }, signedIn)).toMatchObject({
       name: "Me Myself",
       roles: ["procurement_user"],
       teamLead: { name: "Lead", email: "lead@example.com" },
       approvalExempt: false,
+      isApprover: true,
     });
-    expect(toMe({ email: "me@example.com", roles: [] }, { approvalExempt: true }, signedIn)).toMatchObject({ teamLead: null, approvalExempt: true });
+    expect(toMe({ email: "me@example.com", roles: [], isApprover: false }, { approvalExempt: true }, signedIn)).toMatchObject({ teamLead: null, approvalExempt: true, isApprover: false });
   });
 
   it("turns lists into choices, an engagement as code and name, and approver ids into strings", () => {
@@ -226,6 +227,28 @@ describe("backend mapping", () => {
       { value: "E2", label: "E2" },
     ]);
     expect(toBudgetApprovers([{ id: 10, name: "Budget Owner" }])).toEqual([{ id: "10", name: "Budget Owner" }]);
+  });
+
+  it("reads an option of a list of the form with its list as the kind", () => {
+    expect(toReferenceSettings([{ id: 3, type: "REGION", code: "REG-1", label: "Global", isActive: false }])).toEqual([
+      { id: "3", kind: "REGION", code: "REG-1", label: "Global", isActive: false },
+    ]);
+  });
+
+  it("splits what a budget approver covers into business units and regions, and joins them again to send", () => {
+    const scopes = [
+      { scopeType: "BUSINESS_UNIT" as const, code: "BU-1" },
+      { scopeType: "REGION" as const, code: "REG-1" },
+      { scopeType: "BUSINESS_UNIT" as const, code: "BU-2" },
+    ];
+    expect(toBudgetApproverSettings([{ id: 10, name: "Budget Owner", email: "budget.owner@example.com", isActive: false, scopes }])).toEqual([
+      { id: "10", name: "Budget Owner", email: "budget.owner@example.com", isActive: false, businessUnits: ["BU-1", "BU-2"], regions: ["REG-1"] },
+    ]);
+    expect(toBackendScopes({ businessUnits: ["BU-1", "BU-2"], regions: ["REG-1"] })).toEqual([
+      { scopeType: "BUSINESS_UNIT", code: "BU-1" },
+      { scopeType: "BUSINESS_UNIT", code: "BU-2" },
+      { scopeType: "REGION", code: "REG-1" },
+    ]);
   });
 });
 
@@ -388,6 +411,8 @@ describe("approvals", () => {
   it("sends the confirmation only with an approval, and the comment only when there is one", () => {
     expect(toNewDecision({ decision: "approved", comment: " ", disclaimerAccepted: true })).toEqual({ decision: "APPROVED", comment: null, disclaimerAccepted: true });
     expect(toNewDecision({ decision: "rejected", comment: "No", disclaimerAccepted: true })).toEqual({ decision: "REJECTED", comment: "No", disclaimerAccepted: false });
+    expect(toNewOverride({ decision: "approved", justification: "  Within budget  ", comment: " " })).toEqual({ decision: "APPROVED", justification: "Within budget", comment: null });
+    expect(toNewOverride({ decision: "rejected", justification: "Over budget", comment: "Please resubmit" })).toEqual({ decision: "REJECTED", justification: "Over budget", comment: "Please resubmit" });
   });
 });
 

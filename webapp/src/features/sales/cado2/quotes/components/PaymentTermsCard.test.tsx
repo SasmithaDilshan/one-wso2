@@ -38,13 +38,29 @@ function Harness(): JSX.Element {
 
 // D86: the payment terms, on Products & Pricing.
 describe("Payment Terms card", () => {
-  it("offers 30, 45 or 60 days", async () => {
+  it("offers 30, 45, 60 or 90 days, or See Special Terms (D186)", async () => {
     const user = userEvent.setup();
     render(<Harness />);
     expect(screen.getByRole("region", { name: "Payment Terms" })).toBeInTheDocument();
     await user.click(screen.getByRole("combobox", { name: /Payment terms/ }));
-    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["30 days", "45 days", "60 days"]);
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "30 days",
+      "45 days",
+      "60 days",
+      "90 days",
+      "See Special Terms",
+    ]);
     await user.click(screen.getByRole("option", { name: "45 days" }));
     expect(screen.getByLabelText("Held")).toHaveTextContent("45");
+    expect(screen.queryByText(/Describe the payment terms/)).toBeNull();
+  });
+
+  it("points See Special Terms at the Legal step", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.click(screen.getByRole("combobox", { name: /Payment terms/ }));
+    await user.click(screen.getByRole("option", { name: "See Special Terms" }));
+    expect(screen.getByLabelText("Held")).toHaveTextContent("SPECIAL_TERMS");
+    expect(screen.getByText("Describe the payment terms in the special terms, on the Legal step.")).toBeInTheDocument();
   });
 });

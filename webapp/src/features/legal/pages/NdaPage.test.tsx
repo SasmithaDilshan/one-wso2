@@ -210,7 +210,7 @@ describe("NdaPage counterparty and WSO2 company", () => {
     renderPage(allowed);
 
     await pickSalesforceCustomer(user);
-    expect(wso2Company()).toHaveValue("WSO2 Lanka (Pvt) Ltd (LK)");
+    expect(wso2Company()).toHaveValue("Choreo Labs Lanka (Pvt) Ltd (LK)");
 
     // Manual entry has no country yet, so the Sri Lanka entity must not stay behind.
     await user.click(screen.getByRole("button", { name: "Enter details manually" }));
@@ -222,7 +222,7 @@ describe("NdaPage counterparty and WSO2 company", () => {
 
     // Back to the Salesforce customer, back to its entity.
     await user.click(screen.getByRole("button", { name: "Salesforce customer" }));
-    expect(wso2Company()).toHaveValue("WSO2 Lanka (Pvt) Ltd (LK)");
+    expect(wso2Company()).toHaveValue("Choreo Labs Lanka (Pvt) Ltd (LK)");
   });
 
   it("puts the active counterparty and its entity into the NDA", async () => {

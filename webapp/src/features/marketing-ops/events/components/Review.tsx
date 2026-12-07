@@ -58,6 +58,7 @@ import {
 } from "../../api/useEvents";
 import type { Status, SubmissionSummary, Tab } from "../eventsTypes";
 import AttendeeGrid from "./AttendeeGrid";
+import PushPanel from "./PushPanel";
 import { fromPayloadReadOnly } from "../rules/model";
 import type { EventsConfig } from "../rules/schema";
 import {
@@ -97,6 +98,12 @@ const FILTERS: { key: Status | null; label: string }[] = [
 /** What the reviewer may clear out. Anything else is still someone's pending work and gets
  *  sent back instead. */
 const FINISHED: Status[] = ["Approved", "Imported"];
+
+/** Who signed a list off: automatic review, a person, or nobody yet. */
+function reviewerLabel(s: SubmissionSummary): string {
+  if (s.reviewed_by === "machine") return "Automatic review";
+  return s.reviewed_by || "—";
+}
 
 export function ReviewQueue({ onOpen }: { onOpen: (id: string) => void }) {
   const queue = useReviewQueue();
@@ -144,6 +151,7 @@ export function ReviewQueue({ onOpen }: { onOpen: (id: string) => void }) {
                 <TableCell sx={TH}>Event</TableCell>
                 <TableCell sx={TH}>Submitted by</TableCell>
                 <TableCell sx={TH}>Status</TableCell>
+                <TableCell sx={TH}>Reviewed by</TableCell>
                 <TableCell align="right" sx={TH}>Rows</TableCell>
                 <TableCell sx={TH}>Submitted</TableCell>
                 <TableCell align="right" />
@@ -176,6 +184,11 @@ export function ReviewQueue({ onOpen }: { onOpen: (id: string) => void }) {
                   </TableCell>
                   <TableCell>
                     <StatusChip status={r.status} />
+                  </TableCell>
+                  <TableCell>
+                    <Typography sx={{ fontSize: 11.5, color: "text.secondary" }}>
+                      {reviewerLabel(r)}
+                    </Typography>
                   </TableCell>
                   <TableCell align="right">
                     <Typography
@@ -308,7 +321,11 @@ export function ReviewDetail({ id, onBack }: { id: string; onBack: () => void })
     <Box>
       <WorkspaceHead
         title={sub.event_name}
-        caption={[sub.owner_email ?? "unknown submitter", sub.source_filename]
+        caption={[
+          sub.owner_email ?? "unknown submitter",
+          sub.source_filename,
+          sub.reviewed_by ? `reviewed by ${reviewerLabel(sub)}` : null,
+        ]
           .filter(Boolean)
           .join(" · ")}
         onBack={onBack}
@@ -350,6 +367,9 @@ export function ReviewDetail({ id, onBack }: { id: string; onBack: () => void })
           </Button>
         )}
       </WorkspaceHead>
+
+      {/* An approved list goes to Salesforce on its own; this is how that went. */}
+      {released && <PushPanel id={id} approved={approved} admin eventName={sub.event_name} />}
 
       {error && (
         <Alert severity="error" sx={{ mb: 2, fontSize: 13 }}>
@@ -408,6 +428,18 @@ export function ReviewDetail({ id, onBack }: { id: string; onBack: () => void })
             Not provided — ask the submitter before importing.
           </Typography>
         )}
+        <Typography sx={{ ...ownerCaption, ml: { sm: 2 } }}>Lead Owner</Typography>
+        {sub.lead_owner_email ? (
+          <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{sub.lead_owner_email}</Typography>
+        ) : (
+          <Typography sx={{ fontSize: 13, color: "warning.main", fontWeight: 600 }}>
+            Not provided
+          </Typography>
+        )}
+        <Typography sx={{ ...ownerCaption, ml: { sm: 2 } }}>SDR owner</Typography>
+        <Typography sx={{ fontSize: 13, fontWeight: 600, color: sub.sdr_owner_email ? "text.primary" : "text.disabled" }}>
+          {sub.sdr_owner_email || "None"}
+        </Typography>
       </Panel>
 
       {/* Export is review-only BY DESIGN: submitters must never obtain the Pardot file. */}
@@ -538,3 +570,11 @@ export function ReviewDetail({ id, onBack }: { id: string; onBack: () => void })
 }
 
 const TH = { fontSize: 11, fontWeight: 700 } as const;
+
+const ownerCaption = {
+  fontSize: 10,
+  fontWeight: 700,
+  letterSpacing: "0.14em",
+  textTransform: "uppercase",
+  color: "text.disabled",
+} as const;

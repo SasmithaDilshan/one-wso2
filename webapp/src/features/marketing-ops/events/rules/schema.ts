@@ -35,7 +35,21 @@ export type Tab = string
 /** A field's key on a row. Open, for the same reason. */
 export type Field = string
 
-export type DataType = 'text' | 'picklist'
+/** `multipicklist`: several of the allowed values in one cell, as Salesforce stores a
+ *  multi-select pick list — joined with ";" ("APIM;IAM"). */
+export type DataType = 'text' | 'picklist' | 'multipicklist'
+
+/** A pick list of either kind: the column has a closed set of allowed values. */
+export const isListType = (t: DataType): boolean => t === 'picklist' || t === 'multipicklist'
+
+/** How Salesforce joins the values of a multi-select pick list. */
+export const MULTI_SEPARATOR = ';'
+
+/** The values written in a multi-select cell. Files use ";" as Salesforce does, but ","
+ *  and "|" turn up too, so all three separate. */
+export function splitMulti(value: string): string[] {
+  return value.split(/[;,|]/).map(v => v.trim()).filter(Boolean)
+}
 
 export interface MemberStatus {
   name: string
@@ -213,5 +227,11 @@ export const defOf = (config: EventsConfig, tab: Tab, field: Field): FieldDef | 
 export function picklistOf(config: EventsConfig, tab: Tab, field: Field): string[] | undefined {
   const def = defOf(config, tab, field)
   if (!def || def.computed) return undefined
-  return def.data_type === 'picklist' && def.picklist.length ? def.picklist : undefined
+  return isListType(def.data_type) && def.picklist.length ? def.picklist : undefined
+}
+
+/** Whether a cell takes several of its allowed values. */
+export function isMultiPicklist(config: EventsConfig, tab: Tab, field: Field): boolean {
+  const def = defOf(config, tab, field)
+  return Boolean(def && !def.computed && def.data_type === 'multipicklist')
 }

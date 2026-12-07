@@ -23,7 +23,7 @@ const banks = vi.hoisted(() => ({
   data: [] as Bank[],
 }));
 const privileges = vi.hoisted(() => ({
-  value: { isPeopleOperationsAdmin: false, isFinanceAdmin: false },
+  value: { isPeopleOperationsAdmin: false, isFinanceAdmin: false, isReportViewer: false },
 }));
 const config = vi.hoisted(() => ({
   value: { salaryThreshold: 18, consultancyThreshold: 20, allCountries: ["Sri Lanka", "United States"] },
@@ -73,7 +73,7 @@ function bank(overrides: Partial<Bank> = {}): Bank {
 
 beforeEach(() => {
   banks.data = [];
-  privileges.value = { isPeopleOperationsAdmin: false, isFinanceAdmin: false };
+  privileges.value = { isPeopleOperationsAdmin: false, isFinanceAdmin: false, isReportViewer: false };
   config.value = { salaryThreshold: 18, consultancyThreshold: 20, allCountries: ["Sri Lanka", "United States"] };
   createBank.mutate.mockReset();
   createBank.mutateAsync.mockReset().mockResolvedValue(undefined);
@@ -87,7 +87,7 @@ beforeEach(() => {
 describe("AdminTab thresholds", () => {
   it("enables only the Salary Update button for a People Ops admin, once the value has changed", async () => {
     const user = userEvent.setup();
-    privileges.value = { isPeopleOperationsAdmin: true, isFinanceAdmin: false };
+    privileges.value = { isPeopleOperationsAdmin: true, isFinanceAdmin: false, isReportViewer: false };
     render(<AdminTab />);
     await user.clear(screen.getByLabelText("Salary Threshold Day (1-31)"));
     await user.type(screen.getByLabelText("Salary Threshold Day (1-31)"), "25");
@@ -99,7 +99,7 @@ describe("AdminTab thresholds", () => {
 
   it("enables only the Consultancy Update button for a Finance admin, once the value has changed", async () => {
     const user = userEvent.setup();
-    privileges.value = { isPeopleOperationsAdmin: false, isFinanceAdmin: true };
+    privileges.value = { isPeopleOperationsAdmin: false, isFinanceAdmin: true, isReportViewer: false };
     render(<AdminTab />);
     await user.clear(screen.getByLabelText("Salary Threshold Day (1-31)"));
     await user.type(screen.getByLabelText("Salary Threshold Day (1-31)"), "25");
@@ -110,7 +110,7 @@ describe("AdminTab thresholds", () => {
   });
 
   it("disables Update even for the right admin when the value hasn't changed", () => {
-    privileges.value = { isPeopleOperationsAdmin: true, isFinanceAdmin: true };
+    privileges.value = { isPeopleOperationsAdmin: true, isFinanceAdmin: true, isReportViewer: false };
     render(<AdminTab />);
     expect(screen.getByRole("button", { name: "Update Salary Threshold" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Update Consultancy Threshold" })).toBeDisabled();
@@ -118,7 +118,7 @@ describe("AdminTab thresholds", () => {
 
   it("updates the Salary threshold with the right key and value", async () => {
     const user = userEvent.setup();
-    privileges.value = { isPeopleOperationsAdmin: true, isFinanceAdmin: false };
+    privileges.value = { isPeopleOperationsAdmin: true, isFinanceAdmin: false, isReportViewer: false };
     render(<AdminTab />);
     const input = screen.getByLabelText("Salary Threshold Day (1-31)");
     await user.clear(input);
@@ -130,7 +130,7 @@ describe("AdminTab thresholds", () => {
 
   it("keeps tracking the server value again once a refetch catches up with the typed draft", async () => {
     const user = userEvent.setup();
-    privileges.value = { isPeopleOperationsAdmin: true, isFinanceAdmin: false };
+    privileges.value = { isPeopleOperationsAdmin: true, isFinanceAdmin: false, isReportViewer: false };
     const { rerender } = render(<AdminTab />);
     const input = screen.getByLabelText("Salary Threshold Day (1-31)");
     await user.clear(input);
@@ -238,7 +238,7 @@ describe("AdminTab bank list", () => {
 
 describe("AdminTab one submission at a time", () => {
   it("disables Add Bank and both Update buttons while another banking-admin mutation is in flight", () => {
-    privileges.value = { isPeopleOperationsAdmin: true, isFinanceAdmin: true };
+    privileges.value = { isPeopleOperationsAdmin: true, isFinanceAdmin: true, isReportViewer: false };
     isMutatingCount.value = 1;
     render(<AdminTab />);
     expect(screen.getByRole("button", { name: "Add Bank" })).toBeDisabled();
@@ -249,7 +249,7 @@ describe("AdminTab one submission at a time", () => {
   it("shows an error instead of swallowing a failed threshold update", async () => {
     const user = userEvent.setup();
     updateThreshold.mutateAsync.mockReset().mockRejectedValue(new Error("Backend rejected the update"));
-    privileges.value = { isPeopleOperationsAdmin: true, isFinanceAdmin: false };
+    privileges.value = { isPeopleOperationsAdmin: true, isFinanceAdmin: false, isReportViewer: false };
     render(<AdminTab />);
     const input = screen.getByLabelText("Salary Threshold Day (1-31)");
     await user.clear(input);
@@ -286,7 +286,7 @@ describe("AdminTab one submission at a time", () => {
 describe("AdminTab success notifications", () => {
   it("shows a success notification once the threshold update resolves", async () => {
     const user = userEvent.setup();
-    privileges.value = { isPeopleOperationsAdmin: true, isFinanceAdmin: false };
+    privileges.value = { isPeopleOperationsAdmin: true, isFinanceAdmin: false, isReportViewer: false };
     render(<AdminTab />);
     const input = screen.getByLabelText("Salary Threshold Day (1-31)");
     await user.clear(input);

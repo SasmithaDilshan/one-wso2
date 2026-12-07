@@ -17,6 +17,7 @@
 import {
   Box,
   Card,
+  CardActionArea,
   CardContent,
   Chip,
   Divider,
@@ -49,9 +50,11 @@ interface FrameworkManageCardProps {
   onEdit: () => void;
   onArchiveToggle: () => void;
   onDelete: () => void;
+  /** Opens the framework's control library. Clicking the card does this. */
+  onViewControls: () => void;
 }
 
-/** A framework on the Frameworks page, managed from its menu. The card itself is not clickable. */
+/** A framework on the Frameworks page: click it to see its controls; manage it from its menu. */
 export default function FrameworkManageCard({
   framework,
   audits,
@@ -59,6 +62,7 @@ export default function FrameworkManageCard({
   onEdit,
   onArchiveToggle,
   onDelete,
+  onViewControls,
 }: FrameworkManageCardProps): JSX.Element {
   const theme = useTheme();
   const color = theme.palette.primary.main;
@@ -97,7 +101,11 @@ export default function FrameworkManageCard({
               <MoreVertical size={16} />
             </IconButton>
           </Box>
-          <Menu anchorEl={menuAnchor} open={Boolean(menuAnchor)} onClose={() => setMenuAnchor(null)}>
+          <Menu
+            anchorEl={menuAnchor}
+            open={Boolean(menuAnchor)}
+            onClose={() => setMenuAnchor(null)}
+          >
             <MenuItem onClick={run(onEdit)}>
               <ListItemIcon>
                 <Pencil size={16} />
@@ -118,76 +126,83 @@ export default function FrameworkManageCard({
         </>
       )}
 
-      <CardContent sx={{ height: "100%", display: "flex", flexDirection: "column", gap: 1.5, p: 2.5 }}>
-        <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", pr: canManage ? 3.5 : 0 }}>
-          <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
-            {activeAuditCount > 0 ? (
-              <Chip label={`${activeAuditCount} active`} size="small" color="success" variant="outlined" />
-            ) : (
-              <Chip label={audits.length > 0 ? "No active audits" : "No audits yet"} size="small" variant="outlined" />
-            )}
-            {archived && <Chip label="Archived" size="small" variant="outlined" />}
+      {/* A sibling of the actions button, not its parent, so the menu stays reachable on its own. */}
+      <CardActionArea
+        onClick={onViewControls}
+        aria-label={`View controls of ${framework.name}`}
+        sx={{ height: "100%", alignItems: "flex-start" }}
+      >
+        <CardContent sx={{ height: "100%", display: "flex", flexDirection: "column", gap: 1.5, p: 2.5 }}>
+          <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", pr: canManage ? 3.5 : 0 }}>
+            <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
+              {activeAuditCount > 0 ? (
+                <Chip label={`${activeAuditCount} active`} size="small" color="success" variant="outlined" />
+              ) : (
+                <Chip label={audits.length > 0 ? "No active audits" : "No audits yet"} size="small" variant="outlined" />
+              )}
+              {archived && <Chip label="Archived" size="small" variant="outlined" />}
+            </Box>
+            <Box
+              sx={{
+                width: 40, height: 40, borderRadius: 1.5, flexShrink: 0,
+                display: "flex", alignItems: "center", justifyContent: "center",
+                color, bgcolor: `${color}18`,
+                "[data-color-scheme='dark'] &": { bgcolor: `${color}33` },
+              }}
+            >
+              <ShieldCheck size={20} />
+            </Box>
           </Box>
-          <Box
-            sx={{
-              width: 40, height: 40, borderRadius: 1.5, flexShrink: 0,
-              display: "flex", alignItems: "center", justifyContent: "center",
-              color, bgcolor: `${color}18`,
-              "[data-color-scheme='dark'] &": { bgcolor: `${color}33` },
-            }}
-          >
-            <ShieldCheck size={20} />
-          </Box>
-        </Box>
 
-        <Typography variant="h5" sx={{ fontWeight: 700, lineHeight: 1.3, mt: -0.5 }}>
-          {framework.name}
-        </Typography>
-
-        <Divider sx={{ mt: "auto" }} />
-
-        {/* The framework's active audits, each with its approval progress. */}
-        {preview.length > 0 ? (
-          <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-            {preview.map((a) => {
-              const pct = a.controlCounts.total > 0
-                ? Math.round((a.controlCounts.approved / a.controlCounts.total) * 100)
-                : 0;
-              return (
-                <Box key={a.id}>
-                  <Box sx={{ display: "flex", justifyContent: "space-between", mb: 0.5, gap: 1 }}>
-                    <Typography variant="caption" color="text.secondary" noWrap title={auditDisplayName(a)}>
-                      {auditDisplayName(a)}
-                    </Typography>
-                    <Typography variant="caption" fontWeight={700} sx={{ color, flexShrink: 0 }}>
-                      {pct}%
-                    </Typography>
-                  </Box>
-                  <LinearProgress
-                    variant="determinate"
-                    value={pct}
-                    aria-label={`${auditDisplayName(a)} approval progress`}
-                    sx={{
-                      height: 6, borderRadius: 3, bgcolor: "#E0E0E0",
-                      "[data-color-scheme='dark'] &": { bgcolor: "rgba(255,255,255,0.12)" },
-                      "& .MuiLinearProgress-bar": { bgcolor: color, borderRadius: 3 },
-                    }}
-                  />
-                </Box>
-              );
-            })}
-            {moreCount > 0 && (
-              <Typography variant="caption" color="text.secondary">
-                +{moreCount} more active audit{moreCount === 1 ? "" : "s"}
-              </Typography>
-            )}
-          </Box>
-        ) : (
-          <Typography variant="caption" color="text.secondary">
-            {audits.length > 0 ? "No active audits" : "No audits yet"}
+          <Typography variant="h5" sx={{ fontWeight: 700, lineHeight: 1.3, mt: -0.5 }}>
+            {framework.name}
           </Typography>
-        )}
-      </CardContent>
+
+          <Divider sx={{ mt: "auto" }} />
+
+          {/* The framework's active audits, each with its approval progress. */}
+          {preview.length > 0 ? (
+            <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+              {preview.map((a) => {
+                const pct = a.controlCounts.total > 0
+                  ? Math.round((a.controlCounts.approved / a.controlCounts.total) * 100)
+                  : 0;
+                return (
+                  <Box key={a.id}>
+                    <Box sx={{ display: "flex", justifyContent: "space-between", mb: 0.5, gap: 1 }}>
+                      <Typography variant="caption" color="text.secondary" noWrap title={auditDisplayName(a)}>
+                        {auditDisplayName(a)}
+                      </Typography>
+                      <Typography variant="caption" fontWeight={700} sx={{ color, flexShrink: 0 }}>
+                        {pct}%
+                      </Typography>
+                    </Box>
+                    <LinearProgress
+                      variant="determinate"
+                      value={pct}
+                      aria-label={`${auditDisplayName(a)} approval progress`}
+                      sx={{
+                        height: 6, borderRadius: 3, bgcolor: "#E0E0E0",
+                        "[data-color-scheme='dark'] &": { bgcolor: "rgba(255,255,255,0.12)" },
+                        "& .MuiLinearProgress-bar": { bgcolor: color, borderRadius: 3 },
+                      }}
+                    />
+                  </Box>
+                );
+              })}
+              {moreCount > 0 && (
+                <Typography variant="caption" color="text.secondary">
+                  +{moreCount} more active audit{moreCount === 1 ? "" : "s"}
+                </Typography>
+              )}
+            </Box>
+          ) : (
+            <Typography variant="caption" color="text.secondary">
+              {audits.length > 0 ? "No active audits" : "No audits yet"}
+            </Typography>
+          )}
+        </CardContent>
+      </CardActionArea>
     </Card>
   );
 }

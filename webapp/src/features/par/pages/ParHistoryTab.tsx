@@ -32,12 +32,12 @@ import {
 } from "@wso2/oxygen-ui";
 import { ArrowLeftIcon, ChevronRightIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
-import { isPreviewEnabled } from "@config/previewFeatures";
 import { useMeProfile } from "@features/my/api/useMeProfile";
 import { formatShortDate } from "../util/parDate";
 import { deriveLegacyCycleDates, formatLegacyCycleName, legacyCycleLabel } from "../util/parLegacyHistory";
 import { useParLegacyHistory } from "../api/useLeadHistory";
 import { useClosedParCycles, useParRating } from "../api/useParData";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { useSelfReview } from "../api/useSelfReview";
 import { useCycleLeadership360ForPdf } from "../api/useLeadership360";
 import ParRatingSummary from "../components/ParRatingSummary";
@@ -65,6 +65,8 @@ export default function ParHistoryTab() {
   const realCycles = useClosedParCycles(workEmail, Boolean(workEmail));
   const legacyHistory = useParLegacyHistory(workEmail, Boolean(workEmail));
   const [opened, setOpened] = useState<Row | undefined>(undefined);
+  // Your photo on a legacy record: looked up once one is opened.
+  const thumbnailOf = useEmployeeThumbnails(opened?.kind === "legacy");
 
   // Hoisted above every early return (Rules of Hooks) and memoized so
   // re-renders (e.g. opening/closing a record) don't re-sort/re-derive the
@@ -134,11 +136,11 @@ export default function ParHistoryTab() {
           )}
         </Stack>
         {opened.kind === "real" ? (
-          <Box sx={{ maxWidth: 880 }}>
+          <Box>
             <RealCycleDetail cycle={opened.cycle} workEmail={workEmail} />
           </Box>
         ) : (
-          <ParLegacyRecordDetail record={opened.record} hideThreeSixtyFeedback />
+          <ParLegacyRecordDetail record={opened.record} thumbnail={thumbnailOf(workEmail)} hideThreeSixtyFeedback />
         )}
       </Box>
     );
@@ -241,16 +243,11 @@ function HistoryTable({ rows, onOpen }: { rows: Row[]; onOpen: (row: Row) => voi
 export function RealCycleDetail({ cycle, workEmail }: { cycle: ParCycle; workEmail: string | undefined }) {
   const rating = useParRating(cycle.parCycleId, workEmail);
   // A PAR 2.0 cycle has a guided self-review (nil for any other cycle) and, for a leader, Leadership
-  // 360° results. A member's 360° scores are never shown to them. Only looked up behind the par2 preview flag.
-  const par2 = isPreviewEnabled("par2");
-  const selfReview = useSelfReview(cycle.parCycleId, workEmail, par2);
-  const leadership360 = useCycleLeadership360ForPdf(
-    cycle.parCycleId,
-    workEmail,
-    par2 && Boolean(selfReview.data) && isPreviewEnabled("leadership360"),
-  );
+  // 360° results. A member's 360° scores are never shown to them.
+  const selfReview = useSelfReview(cycle.parCycleId, workEmail);
+  const leadership360 = useCycleLeadership360ForPdf(cycle.parCycleId, workEmail, Boolean(selfReview.data));
 
-  if (rating.isLoading || (par2 && selfReview.isLoading)) {
+  if (rating.isLoading || selfReview.isLoading) {
     return <Skeleton variant="rectangular" height={220} sx={{ borderRadius: 1.5 }} />;
   }
   if (rating.isError) {
@@ -263,7 +260,7 @@ export function RealCycleDetail({ cycle, workEmail }: { cycle: ParCycle; workEma
   if (!rating.data) {
     return <Alert severity="info">No record was found for you in this cycle.</Alert>;
   }
-  if (par2 && selfReview.isError) {
+  if (selfReview.isError) {
     return (
       <ErrorNotice error={selfReview.error} onRetry={() => selfReview.refetch()} retrying={selfReview.isFetching}>
         Couldn't load your self-review for this cycle.
@@ -301,7 +298,7 @@ export function RealCycleDetail({ cycle, workEmail }: { cycle: ParCycle; workEma
             Couldn't load your Leadership 360° results for the PDF.
           </ErrorNotice>
         )}
-        {isPreviewEnabled("leadership360") && <Leadership360ResultsCard view="SELF" parCycleId={cycle.parCycleId} />}
+        <Leadership360ResultsCard view="SELF" parCycleId={cycle.parCycleId} />
       </Stack>
     );
   }

@@ -52,14 +52,22 @@ export function useIdempotencyKey(): { key: string; renew: () => void; keyFor: (
 
 const idem = (key: string | undefined): Record<string, string> | undefined => (key ? { "Idempotency-Key": key } : undefined);
 
-function useEngagementMutation<V, R = unknown>(run: (vars: V, token: string) => Promise<R>, affects: (vars: V) => readonly Parts[]) {
+/** Reports and search read the same records every write changes, so every write that changes a list refreshes them too. */
+const EVERYWHERE: readonly Parts[] = [["reports"], ["search"]];
+
+/** With `background`, the write counts as done when the server answers and the lists refresh behind it, so a dialog can close at once. */
+export function useEngagementMutation<V, R = unknown>(run: (vars: V, token: string) => Promise<R>, affects: (vars: V) => readonly Parts[], background = false) {
   const { getToken, key } = useEngagementBasis();
   const queryClient = useQueryClient();
   return useMutation<R, Error, V>({
     mutationKey: [ENGAGEMENT_KEY_ROOT, "mutation"],
     mutationFn: async (vars) => run(vars, await getToken()),
-    onSuccess: (_result, vars) =>
-      Promise.all(affects(vars).map((parts) => queryClient.invalidateQueries({ queryKey: key(...parts) }))).then(() => undefined),
+    onSuccess: (_result, vars) => {
+      // A call that saves nothing (an upload check, an email) has no lists to refresh.
+      const lists = affects(vars);
+      const refreshed = Promise.all((lists.length ? [...lists, ...EVERYWHERE] : []).map((parts) => queryClient.invalidateQueries({ queryKey: key(...parts) }))).then(() => undefined);
+      return background ? undefined : refreshed;
+    },
   });
 }
 
@@ -109,7 +117,7 @@ export interface EngagementChange {
   readonly approve?: boolean;
 }
 
-const ENGAGEMENT_ALL: readonly Parts[] = [...ENGAGEMENT_AFFECTS, ["allocations"], ["travel-requests"], ["me"]];
+const ENGAGEMENT_ALL: readonly Parts[] = [...ENGAGEMENT_AFFECTS, ["budgets"], ["allocations"], ["team-allocations"], ["travel-requests"], ["me"]];
 
 export const useUpdateEngagement = () =>
   useEngagementMutation(
@@ -151,19 +159,19 @@ export interface AllocationInput {
   readonly trimDefaultAllocations?: boolean;
 }
 
-const ALLOCATION_AFFECTS: readonly Parts[] = [["engagements"], ["allocations"], ["team-allocations"], ["travel-requests"], ["dashboard"], ["me"]];
+export const ALLOCATION_AFFECTS: readonly Parts[] = [["budgets"], ["engagements"], ["allocations"], ["team-allocations"], ["travel-requests"], ["dashboard"], ["me"]];
 
 export const useCreateAllocation = () =>
   useEngagementMutation(
-    ({ engagementId, body, idempotencyKey }: { engagementId: string; body: AllocationInput; idempotencyKey: string }, token) =>
-      authedPost<unknown>(urls.engagementAllocations(engagementId), token, body, idem(idempotencyKey)),
+    async ({ engagementId, body, idempotencyKey }: { engagementId: string; body: AllocationInput; idempotencyKey: string }, token) =>
+      M.allocationBudget((await authedPost<W.WAllocationCreated>(urls.engagementAllocations(engagementId), token, body, idem(idempotencyKey)))?.budget),
     () => ALLOCATION_AFFECTS,
   );
 
 export const useSetAllocationStatus = () =>
   useEngagementMutation(
-    ({ id, status, comment }: { id: string; status: ClearanceStatus; comment?: string }, token) =>
-      authedPatch<unknown>(urls.allocationStatus(id), token, { clearanceStatus: status, comment }),
+    async ({ id, status, comment }: { id: string; status: ClearanceStatus; comment?: string }, token) =>
+      M.allocationBudget((await authedPatch<W.WAllocationCreated>(urls.allocationStatus(id), token, { clearanceStatus: status, comment }))?.budget),
     () => ALLOCATION_AFFECTS,
   );
 
@@ -225,7 +233,7 @@ export interface TravelRequestChange {
   readonly visa?: string;
 }
 
-const TRAVEL_AFFECTS: readonly Parts[] = [["travel-requests"], ["invoices"], ["per-diem-payments"], ["ns-sync-failures"], ["dashboard"], ["me"]];
+const TRAVEL_AFFECTS: readonly Parts[] = [["budgets"], ["travel-requests"], ["invoices"], ["per-diem-payments"], ["ns-sync-failures"], ["engagements"], ["allocations"], ["dashboard"], ["me"]];
 
 export const useUpdateTravelRequest = () =>
   useEngagementMutation(
@@ -336,14 +344,14 @@ export const useSaveTravelDocument = (own: boolean) =>
       const url = own ? (visa ? urls.myVisas() : urls.myTravelDocuments) : visa ? urls.visas() : urls.travelDocuments();
       return engagementUpload<unknown>(url, token, documentForm(input), "POST", idempotencyKey);
     },
-    () => [["visas"], ["travel-documents"], ["me", "visas"], ["me", "travel-documents"], ["passports"], ["travel-requests"]],
+    () => [["visas"], ["travel-documents"], ["me", "visas"], ["me", "travel-documents"], ["me", "overview"], ["dashboard"], ["passports"], ["travel-requests"]],
   );
 
 // ---------------------------------------------------------------- settings
 
 export const useSaveAllocationType = () =>
   useEngagementMutation(
-    ({ id, ...t }: Omit<AllocationTypeDef, "id"> & { id?: string }, token) => {
+    ({ id, idempotencyKey, budgetLineCode, ...t }: Omit<AllocationTypeDef, "id"> & { id?: string; idempotencyKey?: string; budgetLineCode?: string }, token) => {
       const body = {
         engagementTypeId: t.engagementTypeId,
         allocationTypeName: t.name,
@@ -352,10 +360,12 @@ export const useSaveAllocationType = () =>
         department: t.department,
         emailToAllocations: t.notifyToAllocations,
         color: t.color,
+        budgetLineCode,
       };
-      return id ? authedPut<unknown>(urls.allocationType(id), token, body) : authedPost<unknown>(urls.allocationTypes(), token, body);
+      return id ? authedPut<unknown>(urls.allocationType(id), token, body) : authedPost<unknown>(urls.allocationTypes(), token, body, idem(idempotencyKey));
     },
-    () => [["settings", "allocation-types"], ["reference-data"]],
+    // A type's line also moves the Budget Line column, the budget figures and the allocation rows that waited for a line.
+    () => [["settings", "allocation-types"], ["reference-data"], ["budgets"], ["allocations"], ["team-allocations"], ["engagements"], ["travel-requests"]],
   );
 
 export const useDeleteAllocationType = () =>

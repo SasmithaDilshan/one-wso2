@@ -26,6 +26,15 @@ export type ProcurementCategory = "IT" | "NON-IT" | "EVENTS";
  * the approvers; `approved` waits for Procurement to assign it; `assigned` is
  * where phase 1 ends; `cancelled` was withdrawn by the requester.
  */
+/** The most collaborators the backend keeps on a request. */
+export const MAX_COLLABORATORS = 20;
+
+/** The most characters the backend keeps in the code of a form option. */
+export const MAX_OPTION_CODE_LENGTH = 50;
+
+/** The most characters the backend keeps in the label of a form option. */
+export const MAX_OPTION_LABEL_LENGTH = 150;
+
 export type RequestStatus = "draft" | "submitted" | "approved" | "rejected" | "assigned" | "cancelled";
 
 export type YesNo = "yes" | "no";
@@ -47,6 +56,8 @@ export interface ProcurementMe extends Person {
   teamLead: Person | null;
   /** True for someone whose requests need no approver, such as the CEO. */
   approvalExempt: boolean;
+  /** Whether the Approvals screen is meant for the user: a team lead, or named on a request as an approver. */
+  isApprover: boolean;
 }
 
 export interface Integration {
@@ -215,6 +226,13 @@ export interface AttachmentsDraft {
   files: File[];
 }
 
+/** The budget details Procurement may change after a request is approved, which replace the old ones. */
+export interface BudgetChange {
+  budget: BudgetDetails;
+  /** The chosen budget approver's id, or "" when none. */
+  budgetApproverId: string;
+}
+
 /** What the requester fills in. The requester, team lead, status and dates are set by the server, never sent. */
 export interface PurchaseRequestInput {
   category: ProcurementCategory;
@@ -286,6 +304,15 @@ export interface ApprovalDecisionInput {
   disclaimerAccepted: boolean;
 }
 
+/** A Procurement admin's decision about a request its team lead approved: the approval stands, or the request is rejected. */
+export interface OverrideInput {
+  decision: "approved" | "rejected";
+  /** Why the admin decides so. Required. */
+  justification: string;
+  /** A note for the requester, if there is one. */
+  comment: string;
+}
+
 /** A row of My Requests. */
 export interface RequestSummary {
   id: string;
@@ -329,6 +356,67 @@ export interface Choice {
 export interface BudgetApproverOption {
   id: string;
   name: string;
+}
+
+/** A list of the request form that Settings keeps, as the backend names it. */
+export type ReferenceKind = "BUDGET_CATEGORY" | "BUSINESS_UNIT" | "PRODUCT" | "REGION";
+
+/** An option of one of those lists, offered to requesters or not. */
+export interface ReferenceSetting {
+  /** The option's identifier. */
+  id: string;
+  /** The list the option belongs to. */
+  kind: ReferenceKind;
+  /** What the option is stored as; it cannot be changed once added. */
+  code: string;
+  /** The name requesters see. */
+  label: string;
+  /** Whether requesters are offered the option. */
+  isActive: boolean;
+}
+
+/** A new option for one of the lists. */
+export interface NewReferenceOption {
+  /** The list to add the option to. */
+  kind: ReferenceKind;
+  /** What the option is stored as; it cannot be changed once added. */
+  code: string;
+  /** The name requesters see. */
+  label: string;
+}
+
+/** What Settings changes about an option: its label, and whether it is offered. */
+export interface ReferenceOptionChange {
+  /** The new name requesters see. */
+  label: string;
+  /** Whether requesters are offered the option. */
+  isActive: boolean;
+}
+
+/** The business units and regions a budget approver covers, by code. */
+export interface BudgetApproverScopes {
+  /** The codes of the business units. */
+  businessUnits: string[];
+  /** The codes of the regions. */
+  regions: string[];
+}
+
+/** A budget approver as Settings shows them, offered to requesters or not. */
+export interface BudgetApproverSetting extends BudgetApproverScopes {
+  /** The approver's identifier. */
+  id: string;
+  /** The approver's name. */
+  name: string;
+  /** The approver's email. */
+  email: string;
+  /** Whether requesters are offered the approver. */
+  isActive: boolean;
+}
+
+/** What Settings changes about a budget approver; the scopes replace the old ones. */
+export interface BudgetApproverChange extends BudgetApproverScopes {
+  /** Whether requesters are offered the approver. */
+  isActive: boolean;
 }
 
 /** The lists the form's pickers draw from. Engagement codes and budget approvers depend on the business unit and region, so they are asked for separately. */

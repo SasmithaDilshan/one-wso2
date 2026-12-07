@@ -18,14 +18,10 @@ import { useState } from "react";
 import { Alert, Button, ComplexSelect, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Typography } from "@wso2/oxygen-ui";
 import { describeError } from "@api/errors";
 import { useNotifications } from "@context/notifications/NotificationsContext";
-import { useSendBulkReminder } from "../api/useParMutations";
+import { useSendBulkReminder, type BulkReminderKind } from "../api/useParMutations";
 
-type ReminderKind = "employee" | "lead" | "special-rating";
-
-// Only offers the three kinds useSendBulkReminder accepts — no "360 Reminder"
-// option, since that one is lead-only.
 export default function ParBulkReminderDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [kind, setKind] = useState<ReminderKind | "">("");
+  const [kind, setKind] = useState<BulkReminderKind | "">("");
   const sendReminder = useSendBulkReminder();
   const { showSuccess, showError } = useNotifications();
 
@@ -56,11 +52,10 @@ export default function ParBulkReminderDialog({ open, onClose }: { open: boolean
           fullWidth
           sx={{ mt: 2 }}
           value={kind}
-          onChange={(e) => setKind(e.target.value as ReminderKind)}
+          onChange={(e) => setKind(e.target.value as BulkReminderKind)}
         >
           <ComplexSelect.MenuItem value="employee">Employee Reminder</ComplexSelect.MenuItem>
-          <ComplexSelect.MenuItem value="lead">Lead Reminder</ComplexSelect.MenuItem>
-          <ComplexSelect.MenuItem value="special-rating">Top 5%/20% Rating Reminder</ComplexSelect.MenuItem>
+          <ComplexSelect.MenuItem value="360">360° Reminder</ComplexSelect.MenuItem>
         </ComplexSelect>
         {sendReminder.isError && (
           <Alert severity="error" sx={{ mt: 2 }}>
@@ -70,6 +65,12 @@ export default function ParBulkReminderDialog({ open, onClose }: { open: boolean
         {!kind && (
           <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
             Choose a reminder type to send it to everyone who hasn't yet completed that step.
+          </Typography>
+        )}
+        {kind === "360" && (
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+            If you send 360° reminders, employees who haven't yet responded to their 360° feedback requests will
+            receive a reminder. Do you wish to continue?
           </Typography>
         )}
       </DialogContent>

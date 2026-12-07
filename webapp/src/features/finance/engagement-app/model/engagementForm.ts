@@ -78,8 +78,7 @@ export function newForm(typeId: EngagementTypeId | 0): EngagementFormState {
     description: "",
     allocationType: "",
     nature: "",
-    // Internal engagements and events default to Sri Lanka, as the legacy form did.
-    country: typeId === 1 || typeId === 5 ? "Sri Lanka" : "",
+    country: "",
     address: "",
     businessUnit: "",
     productUnit: "",
@@ -179,6 +178,9 @@ export function subRegionLocked(o: { cust: boolean; edit: boolean; pendingEdit: 
   return o.edit && !o.pendingEdit;
 }
 
+/** Shown under End Date when it is before the Start Date. */
+export const END_BEFORE_START = "End date cannot be before the start date.";
+
 /**
  * The legacy checks, in the legacy order. Empty when the form may be sent.
  * `accountHasSubRegion` is false when the picked Salesforce account has no Sales Sub Region: a paid customer
@@ -212,7 +214,7 @@ export function validateForm(
   if (cust && paid && !edit && f.accountId && !accountHasSubRegion && !f.subRegion) x.subRegion = "Select the sales sub region.";
   if (!paid && !f.start) x.start = "Add the start date.";
   if (!paid && !f.end) x.end = "Add the end date.";
-  if (!paid && f.start && f.end && f.end < f.start) x.end = "The end date is before the start date.";
+  if (!paid && f.start && f.end && f.end < f.start) x.end = END_BEFORE_START;
   if (cust && !f.contact.trim()) x.contact = "Add the customer contact.";
   if (f.typeId === 5) {
     const total = f.funding.reduce((s, r) => s + Number(r.percentage || 0), 0);

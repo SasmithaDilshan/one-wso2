@@ -20,12 +20,15 @@ import {
   CloudSunIcon,
   CompassIcon,
   FileCheckIcon,
+  Flower2Icon,
   HeartIcon,
   HeartHandshakeIcon,
+  HouseIcon,
   RepeatIcon,
   ThermometerIcon,
   TimerIcon,
   UmbrellaIcon,
+  UsersIcon,
   type LucideIcon,
 } from "@wso2/oxygen-ui-icons-react";
 
@@ -46,7 +49,10 @@ export type LeaveType =
   | "conges_payes"
   | "rtt"
   | "compassionate"
-  | "other_authorized";
+  | "other_authorized"
+  | "adoption"
+  | "shared_parental"
+  | "parental_bereavement";
 
 export type LeavePeriodType = "multiple" | "one" | "half";
 
@@ -252,6 +258,9 @@ export const GENERAL_LEAVE_TYPES: LeaveType[] = [
   "rtt",
   "compassionate",
   "other_authorized",
+  "adoption",
+  "shared_parental",
+  "parental_bereavement",
 ];
 
 export const LEAVE_TYPE_LABEL: Record<LeaveType, string> = {
@@ -266,6 +275,9 @@ export const LEAVE_TYPE_LABEL: Record<LeaveType, string> = {
   rtt: "RTT",
   compassionate: "Compassionate",
   other_authorized: "Other Authorized",
+  adoption: "Adoption",
+  shared_parental: "Shared Parental",
+  parental_bereavement: "Parental Bereavement",
 };
 
 // Leave that does not count toward a leave total. Time off in lieu is earned
@@ -308,6 +320,9 @@ export const LEAVE_TYPE_ICON: Record<LeaveType, LucideIcon> = {
   rtt: TimerIcon,
   compassionate: HeartIcon,
   other_authorized: FileCheckIcon,
+  adoption: HouseIcon,
+  shared_parental: UsersIcon,
+  parental_bereavement: Flower2Icon,
 };
 
 /** Icon for a leave type that isn't in the known set. */
@@ -332,6 +347,11 @@ export const LEAVE_TYPE_COLOR: Record<LeaveType, string> = {
   rtt: "#795548",
   compassionate: "#e91e63",
   other_authorized: "#ff5722",
+  // Dark enough for the chip's text on its own 10% tint (WCAG AA 4.5:1), and
+  // hues no other type uses.
+  adoption: "#616100",
+  shared_parental: "#673ab7",
+  parental_bereavement: "#b71c1c",
 };
 
 /** LeadReportTable.tsx:76 — the tint for a type the registry does not know. */
@@ -351,12 +371,14 @@ export function defaultLeaveTypeForLocation(location: string | null | undefined)
 
 // Which of the location-specific (quota-tracked) leave types apply where,
 // plus an eligibility caveat where one exists — matches leave-app's
-// LOCATION_LEAVE_TYPES (LeaveSelection.tsx) exactly, including the two
-// India entries that are only available in a specific state. `info` is
+// LOCATION_LEAVE_TYPES (LeaveSelection.tsx), including the two India entries
+// that are only available in a specific state. `info` is
 // eligibility policy, not a glossary note — it's rendered as always-visible
 // text under the button (see LeaveSelectionIcon.tsx), not a hover tooltip.
 // Sri Lanka (and any location we don't otherwise recognize) only gets
 // casual — matches leave-app's EmployeeLocation.LK default branch.
+// The UK entry is One WSO2's own, not from the leave-app: it mirrors the
+// leave backend's policy.bal, which allows the three UK-only types.
 const LOCATION_LEAVE_TYPES: Record<string, { type: LeaveType; info?: string }[]> = {
   "Sri Lanka": [{ type: "casual" }],
   India: [
@@ -372,18 +394,37 @@ const LOCATION_LEAVE_TYPES: Record<string, { type: LeaveType; info?: string }[]>
     { type: "other_authorized" },
   ],
   Spain: [{ type: "annual" }, { type: "casual" }, { type: "sick" }],
+  // Looked up through locationKey, which maps UK sub-locations such as
+  // "UK - TL" here. The leave backend (policy.bal isUkLocation) must accept the
+  // same locations before it takes the three UK-only types.
+  UK: [
+    { type: "casual" },
+    { type: "adoption" },
+    { type: "shared_parental" },
+    { type: "parental_bereavement" },
+  ],
 };
 
 // Shown regardless of location — not quota-tracked, so there's nothing
 // location-specific about them.
 const COMMON_LEAVE_TYPES: LeaveType[] = ["maternity", "paternity", "lieu"];
 
+// HRIS has UK sub-locations such as "UK - TL", and some UK values carry stray
+// spaces. Map them to the "UK" key, the same way the leave backend's policy.bal
+// isUkLocation does. Every other location is returned unchanged, because the
+// backend compares France and Spain exactly: trimming them here would offer
+// France's types to an employee the backend does not treat as in France.
+export function locationKey(location: string | null | undefined): string | undefined {
+  if (!location) return undefined;
+  const trimmed = location.trim();
+  return trimmed === "UK" || trimmed.startsWith("UK - ") ? "UK" : location;
+}
+
 function locationEntries(
   location: string | null | undefined,
 ): { type: LeaveType; info?: string }[] {
-  return (
-    (location ? LOCATION_LEAVE_TYPES[location] : undefined) ?? LOCATION_LEAVE_TYPES["Sri Lanka"]
-  );
+  const key = locationKey(location);
+  return (key ? LOCATION_LEAVE_TYPES[key] : undefined) ?? LOCATION_LEAVE_TYPES["Sri Lanka"];
 }
 
 // The eligibility caveat for a (location, type) pair, if one exists — e.g.

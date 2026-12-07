@@ -51,7 +51,11 @@ function bankAccount(overrides: Partial<BankAccount> = {}): BankAccount {
     bankAddress: "456 Bank Rd",
     paymentMethod: null,
     effectiveFrom: "2026-10-01",
-    createdOn: "2026-09-01",
+    // The shape the backend really sends: employee_bank_account_created_on is
+    // a SQL DATETIME read into a Ballerina string, so the time comes with it.
+    // Kept here rather than a bare "2026-09-01" so the assertion below is
+    // actually testing that the column trims it.
+    createdOn: "2026-09-01 10:22:33.0",
     netSuiteInternalId: null,
     netSuiteVendorId: null,
     netSuitePaymentFileFormat: null,
@@ -82,6 +86,14 @@ describe("ReportTab", () => {
     expect(screen.getByText("Effective Month")).toBeInTheDocument();
     expect(screen.getByText("jane@wso2.com")).toBeInTheDocument();
     expect(screen.getByText("Colombo")).toBeInTheDocument();
+    // The date the Start/End Date filters bound a Search by, so it is on the
+    // row rather than behind the Columns panel: a change has to be checked
+    // against the right letter. Shown as the date alone, though the backend
+    // sends a datetime — the heading says "Created On", and the filters
+    // either side of it bound whole days.
+    expect(screen.getByText("Created On")).toBeInTheDocument();
+    expect(screen.getByText("2026-09-01")).toBeInTheDocument();
+    expect(screen.queryByText(/10:22:33/)).not.toBeInTheDocument();
   });
 
   it("renders the beneficiary city for a consultancy account and a dash when it is unset", () => {

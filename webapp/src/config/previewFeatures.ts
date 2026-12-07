@@ -70,6 +70,14 @@ export type PreviewFeature =
    */
   | "nda"
   /**
+   * Novera, WSO2's assistant: the `/novera` chat, the Novera button in the
+   * top-bar search and the Ask Novera panel that ends every search. Held back
+   * until the agent orchestrator is deployed for One WSO2: its address in
+   * ONE_WSO2_NOVERA_URL, the One WSO2 origin allowed by its CORS, and the One
+   * WSO2 access token accepted by it. The app search itself is unaffected.
+   */
+  | "novera"
+  /**
    * Marketing Ops → Marketing Calendar, the month view of events, content, social
    * posts and emails planned in GitHub: its rail group, the
    * `/marketing-ops/marketing-calendar` route, and its backend calls. Held back
@@ -85,6 +93,14 @@ export type PreviewFeature =
    * Queue, the rest of Events, are unaffected.
    */
   | "eventsLeadImport"
+  /**
+   * Marketing Ops → ISAC, the intent signal and lead enrichment app, hosted here
+   * instead of linked to: its rail group, every route under
+   * `/marketing-ops/isac`, and its backend calls. Held back while its screens
+   * are ported one by one (Leads first). While this is off, the rail keeps the
+   * outbound ISAC link (ONE_WSO2_MARKETINGOPS_ISAC_URL).
+   */
+  | "isac"
   /**
    * Amplify, the whole app: its launcher tile, its rail group (Celebrate,
    * New Post, Current Posts) and every route under `/amplify`. Held back until
@@ -115,17 +131,12 @@ export type PreviewFeature =
    */
   | "procurement"
   /**
-   * Leadership 360° feedback on members of the leadership group, in Give
-   * feedback, with the results in a leader's PAR and their lead's review. Held
-   * back until the PAR backend's `/leadership-360` endpoints are deployed.
+   * Sales → Flight Deck, the sales content hub that replaces Sales Pitstop: its Home, Library and
+   * Admin Panel (editor, search index, insights), with Ask Sales under it. With the flag off the
+   * Sales rail keeps the Sales Pitstop group with Ask Sales on its old address, and none of the
+   * Flight Deck routes exist. Held back while Flight Deck is tested in staging.
    */
-  | "leadership360"
-  /**
-   * PAR 2.0 in a PAR 2.0 cycle: Active cycle, Give feedback and History
-   * under Me → Performance, and the 360° evidence in the Lead View. Held back
-   * until the PAR backend's structured 360 endpoints are deployed.
-   */
-  | "par2";
+  | "flightDeck";
 
 /**
  * Whether a preview feature should be shown.

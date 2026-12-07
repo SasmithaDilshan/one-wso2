@@ -19,27 +19,15 @@
 // would be spelled out in App.tsx, the perspective registry, and both pages —
 // four chances for a typo that only shows up as a blank screen at runtime.
 
-import { ChartNoAxesCombinedIcon, DatabaseIcon } from "@wso2/oxygen-ui-icons-react";
-
+/** People App's Employees › All — the organisation's employee list. */
+export const ALL_EMPLOYEES_PATH = "/people-ops/employees";
 export const ACTIVE_EMPLOYEES_REPORT_PATH = "/people-ops/reports/active-employees";
 export const RESIGNATIONS_REPORT_PATH = "/people-ops/reports/resignations";
 export const ORG_STRUCTURE_PATH = "/people-ops/master-data/org-structure";
-
-// Eyebrow chip descriptor shared by every report screen, mirroring
-// FINANCE_EYEBROW. One definition so the report list and the employee detail
-// page it links to can't end up labelled differently.
-export const REPORTS_EYEBROW = {
-  icon: ChartNoAxesCombinedIcon,
-  label: "Reports",
-} as const;
-
-// Master Data screens sit under People Ops alongside the reports but are a
-// different kind of thing — reference data you edit, not a list you export —
-// so they carry their own eyebrow rather than being labelled "Reports".
-export const MASTER_DATA_EYEBROW = {
-  icon: DatabaseIcon,
-  label: "Master data",
-} as const;
+export const CAREER_FUNCTIONS_PATH = "/people-ops/master-data/career-functions";
+export const LEADERSHIP_ATTRIBUTES_PATH = "/people-ops/master-data/leadership-attributes";
+export const SINGLE_ONBOARDING_PATH = "/people-ops/onboarding/single";
+export const BULK_ONBOARDING_PATH = "/people-ops/onboarding/bulk";
 
 export function employeeDetailPath(employeeId: string): string {
   return `/people-ops/employees/${encodeURIComponent(employeeId)}`;

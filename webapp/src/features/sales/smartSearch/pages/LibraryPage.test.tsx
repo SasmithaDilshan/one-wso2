@@ -524,7 +524,7 @@ describe("copying the answer", () => {
 });
 
 describe("writing from the sources", () => {
-  // Every result's Pitstop id, best match first: the message is written from all of them.
+  // Every result's Flight Deck id, best match first: the message is written from all of them.
   const ALL_IDS = [...new Set(SOURCES_RESPONSE.sources.map((source) => source.documentId))];
   const card = () => screen.getByRole("region", { name: "Use these sources" });
   const done = (text: string, documentIds: string[] = ALL_IDS, subject?: string) =>
@@ -598,7 +598,7 @@ describe("writing from the sources", () => {
     expect(mocks.composeMutate).toHaveBeenCalledWith({ ...ask("plain"), documentIds: [DECK_SOURCE.documentId] });
   });
 
-  it("writes from the best ten when there are more, and skips a result with no Pitstop id", async () => {
+  it("writes from the best ten when there are more, and skips a result with no Flight Deck id", async () => {
     const user = userEvent.setup();
     const many = Array.from({ length: 13 }, (_, index) => ({
       ...DECK_SOURCE,
@@ -978,7 +978,7 @@ describe("writing from the sources", () => {
     expect(within(card()).getByRole("button", { name: /Send a chat message/ })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("says a message can't be written when no result has a Pitstop id", () => {
+  it("says a message can't be written when no result has a Flight Deck id", () => {
     mocks.state.sources = success({
       ...SOURCES_RESPONSE,
       sources: SOURCES_RESPONSE.sources.map((source) => ({ ...source, documentId: "" })),

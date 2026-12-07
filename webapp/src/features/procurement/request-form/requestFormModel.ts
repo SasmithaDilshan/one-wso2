@@ -111,7 +111,7 @@ export const EVENT_COSTS: readonly { value: EventCostCategory; label: string }[]
   { value: "PAYMENT_TO_PARTNER", label: "Payment to partner" },
 ];
 
-/** How many times its total investment an event has to return as new pipeline. */
+/** How many times the share of its investment that WSO2 pays an event has to return as new pipeline. */
 export const REQUIRED_PIPELINE_MULTIPLE = 4;
 
 export const REQUEST_STEPS = ["Requester details", "Procurement category", "Requirement details", "Vendor & budget", "Review & submit"] as const;
@@ -425,8 +425,10 @@ function eventDetailsProblems(e: EventDetails): Problem[] {
   const pipeline = parseAmount(e.newPipeline);
   need("newPipeline", blank(e.newPipeline) || invalidAmount(e.newPipeline), blank(e.newPipeline) ? REQUIRED : AMOUNT);
   need("roiCalculatorUrl", blank(e.roiCalculatorUrl) || invalidLink(e.roiCalculatorUrl), blank(e.roiCalculatorUrl) ? REQUIRED : LINK);
-  if (Number.isFinite(pipeline) && total > 0 && pipeline < total * REQUIRED_PIPELINE_MULTIPLE && !invalidAmount(e.newPipeline)) {
-    need("newPipeline", true, `Must be at least ${REQUIRED_PIPELINE_MULTIPLE}x the total investment`);
+  const partnerPercent = blank(e.partnerInvestmentPercent) || invalidPercent(e.partnerInvestmentPercent) ? 0 : Number(e.partnerInvestmentPercent);
+  const wso2Cents = Math.round(total * (100 - partnerPercent));
+  if (Number.isFinite(pipeline) && !invalidAmount(e.newPipeline) && Math.round(pipeline * 100) < wso2Cents * REQUIRED_PIPELINE_MULTIPLE) {
+    need("newPipeline", true, `Must be at least ${REQUIRED_PIPELINE_MULTIPLE}x WSO2's share of the investment`);
   }
   return problems;
 }
@@ -541,7 +543,7 @@ export function draftToInput(draft: RequestDraft): PurchaseRequestInput {
     event: draft.category === "EVENTS" ? draft.event : emptyEvent(),
     vendors: draft.category === "EVENTS" ? [] : draft.vendors.filter((v) => !blank(v.name)),
     budget: draft.budget,
-    budgetApproverId: draft.category === "EVENTS" ? "" : draft.budgetApproverId,
+    budgetApproverId: draft.budgetApproverId,
     notes: submittedNotes(draft),
     attachments: draft.attachments,
     declarationAccepted: draft.declarationAccepted,

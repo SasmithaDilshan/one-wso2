@@ -45,7 +45,7 @@ import {
   needsLegal,
   resolveLegal,
 } from "@features/sales/cado2/quotes/form/legalModel";
-import { SPECIAL_TERMS_BILLING } from "@features/sales/cado2/quotes/form/stepRules";
+import { SPECIAL_TERMS_BILLING, SPECIAL_TERMS_PAYMENT } from "@features/sales/cado2/quotes/form/stepRules";
 import { useFieldIssue } from "@features/sales/cado2/quotes/components/fieldIssues";
 import SupportingDocumentsCard from "@features/sales/cado2/quotes/components/SupportingDocumentsCard";
 
@@ -117,6 +117,7 @@ export default function LegalStep({ quoteId = null }: { quoteId?: number | null 
   const dateIssue = useFieldIssue("partnerContractDate");
   const specialIssue = useFieldIssue("specialTerms.text");
   const billingNeedsSpecialTerms = v.billingFrequency === "SPECIAL_TERMS" && !v.specialTermsEnabled;
+  const paymentNeedsSpecialTerms = v.netTermsDays === "SPECIAL_TERMS" && !v.specialTermsEnabled;
 
   if (config.error) {
     return (
@@ -249,6 +250,7 @@ export default function LegalStep({ quoteId = null }: { quoteId?: number | null 
       <SectionCard title="Special Terms" icon={<PenLineIcon size={18} />}>
         <Stack spacing={1.5}>
           {billingNeedsSpecialTerms ? <Alert severity="warning">{SPECIAL_TERMS_BILLING}</Alert> : null}
+          {paymentNeedsSpecialTerms ? <Alert severity="warning">{SPECIAL_TERMS_PAYMENT}</Alert> : null}
           <Controller
             name="specialTermsEnabled"
             control={control}

@@ -15,6 +15,7 @@
 // under the License.
 
 import type { JSX } from "react";
+import { useLiveScheme } from "@components/charts/useLiveScheme";
 
 /** Props the rail hands an icon: Sidebar.ItemIcon sets `size` (20) on whatever it wraps. */
 export interface RailIconProps {
@@ -37,5 +38,8 @@ export const EchoLogoIcon = logoIcon("/echo-logo.png", "EchoLogoIcon");
 /** QuickQuote, the quote tool: two interlocking Qs (public/quickquote-logo.svg). */
 export const Cado2LogoIcon = logoIcon("/quickquote-logo.svg", "Cado2LogoIcon");
 
-/** Sales Pitstop, the sales content hub the Library searches (public/sales-pitstop-logo.png). */
-export const SalesPitstopLogoIcon = logoIcon("/sales-pitstop-logo.png", "SalesPitstopLogoIcon");
+/** Flight Deck as the Choreo Labs mark: black on a light theme (public/choreo-labs-icon.png), white on a dark one (public/choreo-labs-icon-white.png). */
+export function SalesFlightDeckLogoIcon({ size = 20 }: RailIconProps): JSX.Element {
+  const dark = useLiveScheme() === "dark";
+  return <img src={dark ? "/choreo-labs-icon-white.png" : "/choreo-labs-icon.png"} alt="" width={size} height={size} style={{ display: "block", objectFit: "contain" }} />;
+}

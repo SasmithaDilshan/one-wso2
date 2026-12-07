@@ -17,15 +17,17 @@
 import { useState, type ReactNode } from "react";
 import { Box, Skeleton, Stack, Typography, type Theme } from "@wso2/oxygen-ui";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
-import { isPreviewEnabled } from "@config/previewFeatures";
 import { useParEmployeeInfo, useParRating } from "../api/useParData";
 import { useRequestReviewers, useReviewers } from "../api/usePar360";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { useReviewCount } from "../api/useReview360";
 import { cycleSurvey, useLeadership360Results, useLeadership360Surveys } from "../api/useLeadership360";
 import { MIN_360_RESPONSES } from "../api/review360Types";
 import type { ParCycle } from "../api/types";
 import { Par360RequestPicker } from "./Par360RequestDialog";
 import { isDeadlinePassed } from "../util/parDeadline";
+import { progressBlue } from "../util/parProgressBlue";
+import ParPersonAvatar from "./ParPersonAvatar";
 
 // Your own 360° feedback in a PAR 2.0 cycle: everyone asked for feedback on you,
 // by you or your lead, without saying who asked (who submitted, never what they
@@ -50,9 +52,9 @@ export default function Par360AboutMe({
   const rating = useParRating(cycle.parCycleId, workEmail);
   const reviewers = useReviewers(cycle.parCycleId, workEmail);
   const requestReviewers = useRequestReviewers(cycle.parCycleId, workEmail);
+  const thumbnailOf = useEmployeeThumbnails();
   const leadShared = rating.data?.parLeadStatus === "SHARED";
-  // As the tracker counts: Leadership 360° only with its preview on.
-  const leader = Boolean(rating.data?.parIsLeadershipEmployee) && isPreviewEnabled("leadership360");
+  const leader = Boolean(rating.data?.parIsLeadershipEmployee);
   // A leader's count is the responses to the cycle's Leadership 360° survey; anyone can give it unasked.
   const surveys = useLeadership360Surveys(leader);
   const leadershipResults = useLeadership360Results(
@@ -83,22 +85,24 @@ export default function Par360AboutMe({
     <Stack spacing={2}>
       {beforeRequests}
 
+      <Typography variant="body2" color="text.secondary">
+        Invite colleagues who have worked closely with you during this review cycle to share feedback on your
+        contributions, collaboration and areas for development. You are required to receive feedback from at least{" "}
+        {MIN_360_RESPONSES} colleagues to complete this section.
+      </Typography>
       <Box sx={{ display: "flex", alignItems: "baseline", columnGap: 1.5, rowGap: 0.5, flexWrap: "wrap" }}>
         <Typography sx={{ fontWeight: 600 }}>Feedback requests</Typography>
         {!countLoading && !countFailed && (
           <Typography variant="body2" color="text.secondary">
+            {/* Past the minimum, "5 of 3" would read wrong: only the number shows. */}
+            <Count n={received} />
             {received < MIN_360_RESPONSES && (
               <>
-                You need at least <Count n={MIN_360_RESPONSES} /> feedback.{" "}
+                {" "}
+                of <Count n={MIN_360_RESPONSES} />
               </>
-            )}
-            {received > 0 ? (
-              <>
-                <Count n={received} /> received.
-              </>
-            ) : (
-              "None yet."
-            )}
+            )}{" "}
+            feedback responses received
           </Typography>
         )}
       </Box>
@@ -136,7 +140,11 @@ export default function Par360AboutMe({
         list.length > 0 && (
           <Stack component="ul" spacing={1} sx={{ m: 0, p: 0, listStyle: "none" }}>
             {list.map((r) => (
-              <RequestRow key={r.reviewerEmail} name={r.reviewerName ?? r.reviewerEmail}>
+              <RequestRow
+                key={r.reviewerEmail}
+                name={r.reviewerName ?? r.reviewerEmail}
+                thumbnail={thumbnailOf(r.reviewerEmail)}
+              >
                 {/* The employee doesn't see drafts: a started one is still Requested. For a leader, only
                     a named answer is Submitted: an anonymous one leaves the request at Requested. */}
                 <StatePill
@@ -151,8 +159,8 @@ export default function Par360AboutMe({
   );
 }
 
-// Someone asked for feedback: their initials, their name and where their feedback stands.
-function RequestRow({ name, children }: { name: string; children: ReactNode }) {
+// Someone asked for feedback: their photo or initials, their name and where their feedback stands.
+function RequestRow({ name, thumbnail, children }: { name: string; thumbnail?: string; children: ReactNode }) {
   const initials = name
     .split(/\s+/)
     .map((w) => w.charAt(0))
@@ -174,16 +182,12 @@ function RequestRow({ name, children }: { name: string; children: ReactNode }) {
         borderRadius: "10px",
       }}
     >
-      <Box
-        aria-hidden
+      <ParPersonAvatar
+        src={thumbnail}
         sx={(theme) => ({
           width: 28,
           height: 28,
-          borderRadius: "50%",
           flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
           fontSize: 11.5,
           fontWeight: 700,
           color: palette(theme).primary.main,
@@ -191,7 +195,7 @@ function RequestRow({ name, children }: { name: string; children: ReactNode }) {
         })}
       >
         {initials}
-      </Box>
+      </ParPersonAvatar>
       <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }} noWrap>
         {name}
       </Typography>
@@ -207,21 +211,24 @@ function StatePill({ state }: { state: "requested" | "submitted" | "declined" })
     <Box
       component="span"
       sx={(theme) => {
-        const colour = {
-          requested: palette(theme).info.main,
-          submitted: palette(theme).success.main,
-          declined: palette(theme).error.main,
-        }[state];
+        // Waiting for an answer is blue, as an In progress step. Submitted and Declined take their tone's darker
+        // shade as text on a light surface, where the main shades are under 4.5:1.
+        if (state === "requested") {
+          const { colour: blue, light } = progressBlue(theme);
+          return {
+            ...PILL,
+            color: blue,
+            bgcolor: soft(blue),
+            ...theme.applyStyles("light", { color: light, bgcolor: soft(light) }),
+          };
+        }
+        const tone = ({ submitted: "success", declined: "error" } as const)[state];
+        const colour = palette(theme)[tone].main;
         return {
-          flexShrink: 0,
-          px: 1.25,
-          py: 0.25,
-          borderRadius: 999,
-          fontSize: 12.5,
-          fontWeight: 600,
-          whiteSpace: "nowrap",
+          ...PILL,
           color: colour,
           bgcolor: soft(colour),
+          ...theme.applyStyles("light", { color: theme.palette[tone].dark }),
         };
       }}
     >
@@ -229,6 +236,16 @@ function StatePill({ state }: { state: "requested" | "submitted" | "declined" })
     </Box>
   );
 }
+
+const PILL = {
+  flexShrink: 0,
+  px: 1.25,
+  py: 0.25,
+  borderRadius: 999,
+  fontSize: 12.5,
+  fontWeight: 600,
+  whiteSpace: "nowrap",
+} as const;
 
 // theme.palette holds the light scheme only; theme.vars follows the light/dark switch.
 const palette = (theme: Theme) => (theme.vars ?? theme).palette;

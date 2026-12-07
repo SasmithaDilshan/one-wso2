@@ -19,7 +19,7 @@ import { rangeFor, rangeProblem, type DateRange, type RangePreset } from "./date
 
 // The Travel Costs controls bar's state, in the address bar. It owns only the keys that start with "tc".
 
-export const FILTER_KEYS = ["tcSource", "tcEmployee", "tcJob", "tcCountry", "tcAgent", "tcPaid", "tcCustomer", "tcCostType", "tcUnlinked"] as const;
+export const FILTER_KEYS = ["tcSource", "tcEmployee", "tcJob", "tcCountry", "tcAgent", "tcPaid", "tcKind", "tcCustomer", "tcCostType", "tcUnlinked"] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
 
 /** The API parameter each filter key becomes. */
@@ -30,14 +30,13 @@ const PARAM: Readonly<Record<FilterKey, string>> = {
   tcCountry: "country",
   tcAgent: "travelAgent",
   tcPaid: "paid",
+  tcKind: "engagementKind",
   tcCustomer: "customer",
   tcCostType: "costType",
   tcUnlinked: "unlinked",
 };
 
 export const PAGE_SIZE = 25;
-/** The rows-per-page choices the Transactions widget offers. */
-export const PAGE_SIZES: readonly number[] = [5, 10, 15, 25];
 /** Transactions rows per page until the reader picks another size. */
 export const TRANSACTIONS_DEFAULT_PAGE_SIZE = 10;
 export const GROUPS = ["employee", "jobNumber", "country", "customer", "travelAgent", "source", "costType", "month"] as const;

@@ -49,7 +49,7 @@ describe("dates and amounts", () => {
   });
 
   it("says Expires In the legacy way", () => {
-    expect(expiresIn(undefined, "2026-11-05").label).toBe("No Expire");
+    expect(expiresIn(undefined, "2026-11-05").label).toBe("No expiry date");
     expect(expiresIn("2026-11-01", "2026-11-05")).toMatchObject({ label: "Expired", expired: true });
     expect(expiresIn("2026-12-05", "2026-11-05")).toMatchObject({ label: "1 mo", soon: true });
     expect(expiresIn("2029-11-05", "2026-11-05").label).toBe("3 yrs");
@@ -89,6 +89,7 @@ describe("Create Engagement: the legacy checks", () => {
     title: "Bug bash",
     allocationType: "Bug Busting",
     nature: "Off-site",
+    country: "Sri Lanka",
     address: "Colombo\nSri Lanka",
     businessUnit: "Corporate",
     productUnit: "Corporate",
@@ -96,6 +97,11 @@ describe("Create Engagement: the legacy checks", () => {
     start: "2026-11-10",
     end: "2026-11-12",
     ...f,
+  });
+
+  it("starts every engagement type with no country, so it is always chosen", () => {
+    for (const typeId of [1, 2, 3, 4, 5] as const) expect(newForm(typeId).country).toBe("");
+    expect(validateForm(filled({ country: "" }), { edit: false, campaignRequired: false })).toEqual({ country: "Select the country." });
   });
 
   it("passes a complete internal engagement, line breaks and all", () => {
@@ -181,7 +187,9 @@ describe("Create Engagement: the legacy checks", () => {
   });
 
   it("refuses an end date before the start", () => {
-    expect(validateForm(filled({ end: "2026-11-01" }), { edit: false, campaignRequired: false }).end).toBe("The end date is before the start date.");
+    expect(validateForm(filled({ end: "2026-11-01" }), { edit: false, campaignRequired: false }).end).toBe("End date cannot be before the start date.");
+    // The locked (paid) fields keep their own rules: no order check there.
+    expect(validateForm({ ...filled({ end: "2026-11-01" }), typeId: 2 }, { edit: false, campaignRequired: false }).end).toBeUndefined();
   });
 
   it("sends only what an edit changed, by the API's field names", () => {

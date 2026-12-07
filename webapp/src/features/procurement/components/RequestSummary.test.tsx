@@ -61,10 +61,24 @@ describe("RequestSummary", () => {
     expect(screen.queryByText("Jordan Ellis, jordan.ellis@example.com")).toBeNull();
   });
 
+  it("shows a team lead known only by email once", () => {
+    render(<RequestSummary view={view({ teamLead: { id: lead.email, name: lead.email, email: lead.email } })} />);
+    expect(screen.getByText("jordan.ellis@example.com")).toBeInTheDocument();
+  });
+
   it("names a Marketing & Events request, which it only reads", () => {
     render(<RequestSummary view={view({ category: "EVENTS" })} />);
     expect(screen.getByText("Marketing & Events request")).toBeInTheDocument();
     expect(screen.getByText("Marketing & Events Procurement")).toBeInTheDocument();
+  });
+
+  it("shows the budget approver of a Marketing & Events request, with Not provided when none was chosen", () => {
+    const { rerender } = render(<RequestSummary view={view({ category: "EVENTS" })} />);
+    expect(screen.getByText("Budget approver")).toBeInTheDocument();
+    expect(screen.getByText("Budget Owner")).toBeInTheDocument();
+    rerender(<RequestSummary view={view({ category: "EVENTS", budgetApprover: "" })} />);
+    const row = screen.getByText("Budget approver").parentElement as HTMLElement;
+    expect(within(row).getByText("Not provided")).toBeInTheDocument();
   });
 
   it("says Not provided for a skipped optional field and leaves out a required one that is empty", () => {
@@ -100,6 +114,20 @@ describe("RequestSummary", () => {
     await user.click(screen.getByRole("button", { name: "Edit Budget" }));
     expect(onEditStep.mock.calls).toEqual([[1], [4]]);
     expect(within(screen.getByRole("button", { name: "Edit Requirement details" })).getByText("Edit")).toBeInTheDocument();
+  });
+
+  it("shows a control given for the requester in the Requester card, and nowhere else", () => {
+    render(<RequestSummary view={view()} requesterAction={<button type="button">Change lead</button>} />);
+    const card = screen.getByText("Requester", { selector: "h6, .MuiTypography-subtitle1" }).closest(".MuiCard-root") as HTMLElement;
+    expect(within(card).getByRole("button", { name: "Change lead" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Change lead" })).toHaveLength(1);
+  });
+
+  it("shows a control given for the budget in the Budget card, and nowhere else", () => {
+    render(<RequestSummary view={view()} budgetAction={<button type="button">Change budget</button>} />);
+    const card = screen.getByText("Budget", { selector: "h6, .MuiTypography-subtitle1" }).closest(".MuiCard-root") as HTMLElement;
+    expect(within(card).getByRole("button", { name: "Change budget" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Change budget" })).toHaveLength(1);
   });
 
   it("shows an event with its costs and total, and no vendors card", () => {

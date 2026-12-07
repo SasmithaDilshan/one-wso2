@@ -45,6 +45,8 @@ import { downloadLegacyParPdf } from "../util/parPdf";
 import { ParCommentView } from "./ParContent";
 import ParLegacyReviewSection from "./ParLegacyReviewSection";
 import ParStatusChip from "./ParStatusChip";
+import ParPersonAvatar from "./ParPersonAvatar";
+import { legacyEmployeeName } from "../util/parAdminHistory";
 import type { ParLegacyHistory } from "../api/types";
 
 // "PAR Rating"/"Top 5%/20% Rating"/"PAR Shared By" render as rows of ONE
@@ -321,7 +323,9 @@ export default function ParLegacyRecordDetail({
         <Card variant="outlined" sx={{ p: 1.75 }}>
           <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 3 }}>
             <Stack direction="row" alignItems="center" spacing={1.5}>
-              <Avatar variant="rounded" src={thumbnail} alt="Employee Thumbnail" />
+              <ParPersonAvatar variant="rounded" src={thumbnail}>
+                {legacyEmployeeName(record).charAt(0).toUpperCase()}
+              </ParPersonAvatar>
               <Typography sx={{ fontWeight: 600 }}>Employee's Feedback</Typography>
             </Stack>
             <Button

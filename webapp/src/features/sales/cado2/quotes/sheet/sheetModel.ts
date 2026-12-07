@@ -166,6 +166,8 @@ export interface QuoteSheet {
   readonly years: readonly PricingYear[];
   readonly totals: Totals | null;
   readonly netTermsDays: number | null;
+  /** D186: the payment terms are in the special terms. */
+  readonly paymentTermsSpecial: boolean;
   readonly poNumber: string | null;
   /** The text when switched on; null when off. */
   readonly specialTerms: string | null;
@@ -176,7 +178,6 @@ export interface QuoteSheet {
   readonly shipTo: SheetAddress | null;
   readonly shipToSameAsBillTo: boolean;
   readonly justification: string | null;
-  readonly pricingRulesVersion: string | null;
 }
 
 /** The order form's legal sections on the sheet. */
@@ -308,6 +309,7 @@ export function sheetFromVersion(res: DraftResponse): QuoteSheet {
     years: pricing?.years ?? [],
     totals: pricing ? v.totals : null,
     netTermsDays: v.netTermsDays,
+    paymentTermsSpecial: v.paymentTermsSpecial,
     poNumber: blank(v.poNumber),
     specialTerms: v.specialTerms.enabled ? blank(v.specialTerms.text) : null,
     legal: v.legal
@@ -330,7 +332,6 @@ export function sheetFromVersion(res: DraftResponse): QuoteSheet {
     shipTo: address("SHIP_TO"),
     shipToSameAsBillTo: v.addresses.some((a) => a.type === "SHIP_TO" && a.source === "SAME_AS_BILL_TO"),
     justification: blank(v.justification),
-    pricingRulesVersion: v.pricingRulesVersion || null,
   };
 }
 
@@ -464,7 +465,8 @@ export function sheetFromForm(
     }),
     years: preview?.years ?? [],
     totals: preview?.totals ?? null,
-    netTermsDays: v.netTermsDays ? Number(v.netTermsDays) : null,
+    netTermsDays: v.netTermsDays && v.netTermsDays !== "SPECIAL_TERMS" ? Number(v.netTermsDays) : null,
+    paymentTermsSpecial: v.netTermsDays === "SPECIAL_TERMS",
     poNumber: blank(v.poNumber),
     specialTerms: v.specialTermsEnabled ? blank(v.specialTerms) : null,
     legal: legalConfig ? formLegal(v, legalConfig) : null,
@@ -472,7 +474,6 @@ export function sheetFromForm(
     shipTo: v.shipToSameAsBillTo ? null : formAddress(v.shipTo),
     shipToSameAsBillTo: v.shipToSameAsBillTo,
     justification: blank(v.justification),
-    pricingRulesVersion: preview?.rulesVersion ?? null,
   };
 }
 

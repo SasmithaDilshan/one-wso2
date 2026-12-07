@@ -68,6 +68,7 @@ const MESSAGES: Record<string, string> = {
   RULE_VERSION_EXISTS: "Someone has just changed this value. Reload and try again.",
   INVALID_SETTING: "Check the values and try again.",
   UNKNOWN_SETTING: "That setting can't be changed here.",
+  INVALID_MONTH: "Pick a month that has ended, from October 2026 on.",
 };
 
 /** What `SELF_REVIEW` means on Points & corrections, where the refused change is to the caller's own points. */

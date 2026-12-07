@@ -17,7 +17,7 @@
 import { useBankingPrivileges } from "@features/my/api/useBankingPrivileges";
 import type { BankingAdminPrivilegeFlags } from "./bankingAdminTabs";
 
-// The one place that turns GET /employee-privileges into the two flags every
+// The one place that turns GET /employee-privileges into the flags every
 // Banking admin screen gates on — BankingAdminPage (which tabs to show),
 // BankingAdminTabRoute (which tab a direct URL may reach), and AdminTab
 // (which threshold field is editable) all read the SAME derived flags from
@@ -28,5 +28,6 @@ export function useBankingAdminFlags(): BankingAdminPrivilegeFlags {
   return {
     isPeopleOperationsAdmin: Boolean(privileges.data?.isPeopleOperationsAdmin),
     isFinanceAdmin: Boolean(privileges.data?.isFinanceAdmin),
+    isReportViewer: Boolean(privileges.data?.isReportViewer),
   };
 }

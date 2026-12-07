@@ -73,12 +73,12 @@ function show(searchText: string, sortModel: DataGrid.GridSortModel = [], rows: 
   );
 }
 
-// The Employee Name cell of every row, top to bottom.
+// The name in every row's Employee Name cell, top to bottom (the cell also holds the photo's initial).
 const shownNames = () =>
   screen
     .getAllByRole("row")
     .slice(1)
-    .map((row) => row.querySelector('[data-field="employeeName"]')?.textContent);
+    .map((row) => row.querySelector('[data-field="employeeName"] .MuiTypography-root')?.textContent);
 
 describe("ParAdminLegacyEmployeeViewTab search", () => {
   it("lists employee-name matches first, then email, lead and department matches", () => {

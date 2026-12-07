@@ -14,36 +14,50 @@
 // specific language governing permissions and limitations
 // under the License.
 import type { JSX } from "react";
-import { Controller, useFormContext } from "react-hook-form";
-import { MenuItem, TextField } from "@wso2/oxygen-ui";
+import { Controller, useFormContext, useWatch } from "react-hook-form";
+import { MenuItem, Stack, TextField, Typography } from "@wso2/oxygen-ui";
 import { CalendarClockIcon } from "@wso2/oxygen-ui-icons-react";
 import SectionCard from "@features/sales/cado2/components/section-card/SectionCard";
-import type { DraftFormValues } from "@features/sales/cado2/quotes/form/draftForm";
+import { PAYMENT_TERMS_DAYS, type DraftFormValues } from "@features/sales/cado2/quotes/form/draftForm";
 
-/** How many days the customer has to pay each invoice (D86: its own card on Commercials, every quote). */
+/**
+ * How many days the customer has to pay each invoice (D86: its own card on Commercials, every quote).
+ * "See Special Terms" (D186) points at the special terms, on the Legal step; the CFO approves it.
+ */
 export default function PaymentTermsCard(): JSX.Element {
   const { control } = useFormContext<DraftFormValues>();
+  const terms = useWatch({ control, name: "netTermsDays" });
   return (
     <SectionCard title="Payment Terms" icon={<CalendarClockIcon size={18} />}>
-      <Controller
-        name="netTermsDays"
-        control={control}
-        render={({ field }) => (
-          <TextField
-            {...field}
-            select
-            label="Payment terms"
-            size="small"
-            sx={{ minWidth: 200 }}
-            required
-            helperText="Days the customer has to pay each invoice"
-          >
-            <MenuItem value="30">30 days</MenuItem>
-            <MenuItem value="45">45 days</MenuItem>
-            <MenuItem value="60">60 days</MenuItem>
-          </TextField>
-        )}
-      />
+      <Stack spacing={1}>
+        <Controller
+          name="netTermsDays"
+          control={control}
+          render={({ field }) => (
+            <TextField
+              {...field}
+              select
+              label="Payment terms"
+              size="small"
+              sx={{ minWidth: 200, alignSelf: "flex-start" }}
+              required
+              helperText="Days the customer has to pay each invoice"
+            >
+              {PAYMENT_TERMS_DAYS.map((d) => (
+                <MenuItem key={d} value={d}>
+                  {d} days
+                </MenuItem>
+              ))}
+              <MenuItem value="SPECIAL_TERMS">See Special Terms</MenuItem>
+            </TextField>
+          )}
+        />
+        {terms === "SPECIAL_TERMS" ? (
+          <Typography variant="body2" color="text.secondary">
+            Describe the payment terms in the special terms, on the Legal step.
+          </Typography>
+        ) : null}
+      </Stack>
     </SectionCard>
   );
 }

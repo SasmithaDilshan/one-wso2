@@ -14,6 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import { useEffect, useState } from "react";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { authedGet } from "@api/http";
 import { httpRetry } from "@api/errors";
@@ -47,6 +48,32 @@ export function useEngagementUserInfo(enabled = true): UseQueryResult<UserInfo, 
     retry: httpRetry,
   });
   return foldIdentityError(query, subState, retryIdentity);
+}
+
+/** The longest a timer can wait (about 24.8 days). A go-live further away is waited for in steps of this length. */
+export const MAX_TIMER = 2 ** 31 - 1;
+/** How often to ask again once the go-live instant has passed but the server still says not enforcing (it caches its own state for a few minutes). */
+export const GO_LIVE_POLL_MS = 60 * 1000;
+
+/**
+ * Budget approval starts at an instant the server names. Asks /user-info again at that instant, and every minute after until the server says it is enforcing,
+ * so the screens switch without a reload or a redeploy. A go-live further away than a timer can wait is waited for in steps, without asking until it is due.
+ * No timer without a valid `effectiveFrom`. Call it ONCE for the app (the Engagement shell), not per component: every call arms its own timer.
+ */
+export function useBudgetGoLiveRefresh(budgets: { enabled: boolean; enforcing: boolean; effectiveFrom?: string } | undefined, refetch: () => unknown): void {
+  const waiting = Boolean(budgets?.enabled && !budgets.enforcing);
+  const at = budgets?.effectiveFrom ? Date.parse(budgets.effectiveFrom) : NaN;
+  // Each step re-arms the timer, so a far go-live and a server that still says "not yet" are both waited out.
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    if (!waiting || Number.isNaN(at)) return undefined;
+    const left = at - Date.now();
+    const delay = left > 0 ? Math.min(left, MAX_TIMER) : GO_LIVE_POLL_MS;
+    // Not due yet (a long wait in steps): re-arm without asking.
+    const due = left <= MAX_TIMER;
+    const timer = setTimeout(() => void Promise.resolve(due ? refetch() : undefined).finally(() => setStep((n) => n + 1)), delay);
+    return () => clearTimeout(timer);
+  }, [waiting, at, refetch, step]);
 }
 
 /** The caller's access, from the shared /user-info answer. Every page reads it this way. */

@@ -1,0 +1,90 @@
+// Copyright (c) 2026 WSO2 LLC. (https://www.wso2.com).
+//
+// WSO2 LLC. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied.  See the License for the
+// specific language governing permissions and limitations
+
+import { useRef, useState } from "react";
+import { Alert, Box, Button, IconButton, Skeleton, Stack, Typography } from "@wso2/oxygen-ui";
+import { ChevronLeftIcon, ChevronRightIcon } from "@wso2/oxygen-ui-icons-react";
+import { PillTabs } from "../flight/kit";
+import { useContentActions } from "../api/useContentActions";
+import { useFeed, usePinnedIds, type FeedTab } from "../api/useFlightDeckHome";
+import type { FlightDeckContent } from "../api/flightDeckTypes";
+import ContentCard from "./ContentCard";
+
+const FEED_MAX = 10;
+
+export const TAB_NAME: Record<FeedTab, string> = { new: "What's new", trending: "Trending", you: "For you" };
+const EMPTY_TEXT: Record<FeedTab, string> = {
+  new: "Nothing new yet.",
+  trending: "Nothing is trending yet.",
+  you: "Open a few items and suggestions will appear here.",
+};
+
+export function FeedFrame({ tab, onTab, onScroll, children }: { tab: FeedTab; onTab: (tab: FeedTab) => void; onScroll: (direction: number) => void; children: React.ReactNode }) {
+  return (
+    <>
+      <Typography id="home-feed" component="h2" sx={{ position: "absolute", width: "1px", height: "1px", overflow: "hidden", clip: "rect(0 0 0 0)" }}>Content feed</Typography>
+      <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between", mb: 2, gap: 1, flexWrap: "wrap" }}>
+        <PillTabs label="Content feed" value={tab} onChange={onTab} options={(Object.keys(TAB_NAME) as FeedTab[]).map((id) => ({ id, label: TAB_NAME[id] }))} />
+        <Stack direction="row" spacing={1}>
+          <IconButton aria-label="Scroll back" onClick={() => onScroll(-1)} sx={{ border: 1, borderColor: "divider", bgcolor: "background.paper" }}><ChevronLeftIcon size={18} /></IconButton>
+          <IconButton aria-label="Scroll on" onClick={() => onScroll(1)} sx={{ bgcolor: "light-dark(#0D1A33, #E2E8F0)", color: "light-dark(#fff, #0D1A33)", "&:hover": { bgcolor: "light-dark(#1C2C4A, #fff)" } }}><ChevronRightIcon size={18} /></IconButton>
+        </Stack>
+      </Stack>
+      {children}
+    </>
+  );
+}
+
+export function FeedRow({ items, tab, rowRef, renderCard }: { items: readonly FlightDeckContent[]; tab: FeedTab; rowRef?: React.Ref<HTMLDivElement>; renderCard: (item: FlightDeckContent, index: number) => React.ReactNode }) {
+  return (
+    <Box ref={rowRef} role="list" aria-label={TAB_NAME[tab]} sx={{ display: "grid", gridAutoFlow: "column", gridAutoColumns: { xs: "82%", sm: "300px" }, gap: 2.5, overflowX: "auto", scrollSnapType: "x mandatory", pb: 1.5, pt: 0.5, px: 0.5, mx: -0.5, "& > *": { scrollSnapAlign: "start" } }}>
+      {items.map((item, k) => (
+        <Box key={`${tab}-${item.contentId}`} role="listitem">{renderCard(item, k)}</Box>
+      ))}
+    </Box>
+  );
+}
+
+export default function ContentFeed({ onOpen, onProblem }: { onOpen: (item: FlightDeckContent) => void; onProblem: (message: string) => void }) {
+  const [tab, setTab] = useState<FeedTab>("new");
+  const row = useRef<HTMLDivElement>(null);
+  const feed = useFeed(tab, true);
+  const pinned = usePinnedIds();
+  const { togglePin, toggleLike } = useContentActions(onProblem);
+
+  const items = (feed.data ?? []).slice(0, FEED_MAX);
+  const pinnedIds = new Set(pinned.data ?? []);
+  const scroll = (dir: number) => row.current?.scrollBy({ left: dir * 320, behavior: "smooth" });
+
+  return (
+    <>
+      <FeedFrame tab={tab} onTab={setTab} onScroll={scroll}>
+      {feed.isError ? (
+        <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => void feed.refetch()}>Retry</Button>}>
+          Couldn&apos;t load {TAB_NAME[tab]}.
+        </Alert>
+      ) : feed.isPending ? (
+        <Box aria-busy="true" aria-label={`Loading ${TAB_NAME[tab]}`} sx={{ display: "grid", gridAutoFlow: "column", gridAutoColumns: { xs: "82%", sm: "300px" }, gap: 2.5, overflow: "hidden", pb: 1.5, pt: 0.5 }}>
+          {[0, 1, 2, 3].map((k) => <Skeleton key={k} variant="rectangular" height={250} sx={{ borderRadius: "20px" }} />)}
+        </Box>
+      ) : items.length === 0 ? (
+        <Typography color="text.secondary" sx={{ py: 3 }}>{EMPTY_TEXT[tab]}</Typography>
+      ) : (
+        <FeedRow items={items} tab={tab} rowRef={row} renderCard={(item, k) => <ContentCard item={item} index={k} pinned={pinnedIds.has(item.contentId)} onOpen={onOpen} onTogglePin={togglePin} onToggleLike={toggleLike} />} />
+      )}
+      </FeedFrame>
+    </>
+  );
+}

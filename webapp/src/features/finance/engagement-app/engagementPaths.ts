@@ -21,6 +21,7 @@ export const ENGAGEMENT_APP_PATH = "/finance/engagement-app";
 export type EngagementSegment = "customer" | "internal" | "marketing";
 export type EngagementTab = "allocations" | "details";
 export type ApprovalSegment = "internal" | "marketing";
+export type ApprovalsTab = ApprovalSegment | "travel-budgets";
 export type AllocationsSegment = "engagement" | "team";
 export type TravelSegment = "new" | "in-progress" | "completed" | "all";
 export type TravelTab = "info" | "per-diems" | "invoices" | "payments" | "card-expenses" | "expense-claims";
@@ -34,7 +35,8 @@ export type InvoicesTab =
   | "all-payments";
 export type ReportsTab = "consultant-allocations" | "invoices" | "per-diem-payments";
 export type DocumentsTab = "visas" | "documents";
-export type SettingsTab = "allocation-roles" | "travel-roles" | "allocation-types";
+export type BudgetsTab = "overview";
+export type SettingsTab = "allocation-roles" | "travel-roles" | "allocation-types" | "travel-budgets";
 
 const withQuery = (path: string, query?: Record<string, string | undefined>): string => {
   if (!query) return path;
@@ -49,7 +51,8 @@ const A = ENGAGEMENT_APP_PATH;
 export const engagementPaths = {
   home: A,
   dashboard: `${A}/dashboard`,
-  approvals: (segment?: ApprovalSegment): string => (segment ? `${A}/approvals/${segment}` : `${A}/approvals`),
+  approvals: (segment?: ApprovalsTab, query?: Record<string, string | undefined>): string =>
+    withQuery(segment ? `${A}/approvals/${segment}` : `${A}/approvals`, query),
   engagements: (segment?: EngagementSegment, query?: Record<string, string | undefined>): string =>
     withQuery(segment ? `${A}/engagements/${segment}` : `${A}/engagements`, query),
   newEngagement: (kind: "customer" | "internal", type?: 1 | 5): string =>
@@ -67,10 +70,14 @@ export const engagementPaths = {
     `${A}/travel-requests/${encodeURIComponent(jobNumber)}/${tab}`,
   invoices: (tab?: InvoicesTab, query?: Record<string, string | undefined>): string =>
     withQuery(tab ? `${A}/invoices/${tab}` : `${A}/invoices`, query),
+  budgets: (tab?: BudgetsTab, query?: Record<string, string | undefined>): string =>
+    withQuery(tab ? `${A}/travel-budgets/${tab}` : `${A}/travel-budgets`, query),
   search: (q?: string): string => withQuery(`${A}/search`, { q }),
   reports: (tab?: ReportsTab): string => (tab ? `${A}/reports/${tab}` : `${A}/reports`),
   documents: (tab?: DocumentsTab): string => (tab ? `${A}/visas-documents/${tab}` : `${A}/visas-documents`),
-  settings: (tab?: SettingsTab): string => (tab ? `${A}/settings/${tab}` : `${A}/settings`),
+  /** `section` is the id of a section on the tab, to scroll to. */
+  settings: (tab?: SettingsTab, query?: Record<string, string | undefined>, section?: string): string =>
+    withQuery(tab ? `${A}/settings/${tab}` : `${A}/settings`, query) + (section ? `#${section}` : ""),
 } as const;
 
 /** The person's own Engagement App screens, under Me. */

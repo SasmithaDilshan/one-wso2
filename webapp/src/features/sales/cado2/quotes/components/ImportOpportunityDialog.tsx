@@ -41,7 +41,7 @@ import { formatMoney } from "@features/sales/cado2/utils/money";
 
 interface ImportOpportunityDialogProps {
   readonly open: boolean;
-  /** The quote's renewal opportunity, whose own products are imported. */
+  /** The quote's opportunity, of any type (D185), whose own products are imported. */
   readonly opportunityId: string;
   /** The quote's currency and price book: each product is priced from them. */
   readonly currency: string;
@@ -287,8 +287,8 @@ function ImportBody(props: Omit<ImportOpportunityDialogProps, "open" | "onClose"
 }
 
 /**
- * "Import from opportunity" on a renewal (D178): the renewal opportunity's
- * own products in Salesforce, each sorted by the checks adding it by hand
+ * "Import from opportunity" (D178; any opportunity type since D185): the
+ * quote's opportunity's own products in Salesforce, each sorted by the checks adding it by hand
  * applies. Ready ones are ticked and added as they are, with Salesforce's
  * quantity, sales price and discount, into Year 1; one that needs a change
  * opens Add product filled in; one that can't be quoted says why.

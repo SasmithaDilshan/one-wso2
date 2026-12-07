@@ -36,8 +36,10 @@ import { describeError } from "@api/errors";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import { useParAdminParticipants, useParRejectedReviews } from "../api/useParAdmin";
 import { useRestoreRejectedReview } from "../api/useParMutations";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { ParGridSearch, ParGridToolbar } from "./parGridToolbar";
 import ParEmptyState from "./ParEmptyState";
+import ParPersonAvatar from "./ParPersonAvatar";
 import type { ParCycle, ParRejectedReview } from "../api/types";
 
 // Rejected Reviews tab — declined/withdrawn 360 requests, restorable back
@@ -47,6 +49,7 @@ export default function ParOrgRejectedReviewsTab({ cycle }: { cycle: ParCycle })
   const rejectedReviews = useParRejectedReviews(cycle.parCycleId);
   const participants = useParAdminParticipants(cycle.parCycleId);
   const restore = useRestoreRejectedReview(cycle.parCycleId);
+  const thumbnailOf = useEmployeeThumbnails();
   // Only the open cycle's declined reviews can be restored; History shows a closed one's as they ended.
   const canRestore = cycle.parCycleStatus === "OPEN";
   const { showSuccess, showError } = useNotifications();
@@ -72,6 +75,23 @@ export default function ParOrgRejectedReviewsTab({ cycle }: { cycle: ParCycle })
 
   const nameByEmail = new Map((participants.data ?? []).map((p) => [p.workEmail, p.employeeName]));
   const displayName = (email: string) => nameByEmail.get(email) ?? email;
+  // A person in a cell: their photo, name and address, as the team roster beside this tab lays them out.
+  const personCell = (email: string) => (
+    <Box sx={{ display: "flex", alignItems: "center", height: "100%" }}>
+      <ParPersonAvatar src={thumbnailOf(email)} sx={{ mr: 1.5, height: "2.2rem", width: "2.2rem" }}>
+        {displayName(email).charAt(0).toUpperCase()}
+      </ParPersonAvatar>
+      {/* A column, as the roster's: in a block, the address line would take the grid's row-high line height. */}
+      <Box sx={{ display: "flex", flexDirection: "column", justifyContent: "center", minWidth: 0 }}>
+        <Typography variant="body2" sx={{ fontSize: 13, fontWeight: 600 }}>
+          {displayName(email)}
+        </Typography>
+        <Typography variant="caption" sx={{ fontSize: 11.5 }} color="text.secondary">
+          {email}
+        </Typography>
+      </Box>
+    </Box>
+  );
 
   const filteredRows = searchText
     ? rows.filter(
@@ -86,16 +106,7 @@ export default function ParOrgRejectedReviewsTab({ cycle }: { cycle: ParCycle })
       field: "employeeEmail",
       headerName: "Reviewee",
       flex: 1.5,
-      renderCell: (params) => (
-        <Box>
-          <Typography variant="body2" sx={{ fontSize: 13, fontWeight: 600 }}>
-            {displayName(params.row.employeeEmail)}
-          </Typography>
-          <Typography variant="caption" sx={{ fontSize: 11.5 }} color="text.secondary">
-            {params.row.employeeEmail}
-          </Typography>
-        </Box>
-      ),
+      renderCell: (params) => personCell(params.row.employeeEmail),
     },
     {
       field: "isOfferedFeedback",
@@ -113,16 +124,7 @@ export default function ParOrgRejectedReviewsTab({ cycle }: { cycle: ParCycle })
       field: "reviewerEmail",
       headerName: "Reviewer",
       flex: 1.5,
-      renderCell: (params) => (
-        <Box>
-          <Typography variant="body2" sx={{ fontSize: 13, fontWeight: 600 }}>
-            {displayName(params.row.reviewerEmail)}
-          </Typography>
-          <Typography variant="caption" sx={{ fontSize: 11.5 }} color="text.secondary">
-            {params.row.reviewerEmail}
-          </Typography>
-        </Box>
-      ),
+      renderCell: (params) => personCell(params.row.reviewerEmail),
     },
     {
       field: "actions",

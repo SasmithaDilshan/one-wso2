@@ -141,11 +141,11 @@ describe("the Procurement sample data", () => {
 
   it("queues the approved requests, and lets the team assign, unassign and prioritise one that is not the user's own", async () => {
     const api = createMockProcurementApi(user);
-    expect((await api.listTeamQueue()).map((r) => r.id).sort()).toEqual(["approval-2", "seed-3"]);
+    expect((await api.listTeamQueue()).map((r) => r.id).sort()).toEqual(["approval-2", "seed-3", "team-1", "team-2"]);
     await expect(api.assignRequest("seed-3")).rejects.toThrow(/your own request/);
     await api.assignRequest("approval-2");
     expect(await api.getRequest("approval-2")).toMatchObject({ status: "assigned", assignee: user.email });
-    expect((await api.listTeamQueue({ status: "assigned" })).map((r) => r.id)).toEqual(["approval-2"]);
+    expect((await api.listTeamQueue({ status: "assigned" })).map((r) => r.id).sort()).toEqual(["approval-2", "team-2"]);
     await api.setPriority("approval-2", "P1");
     expect((await api.listTeamQueue({ priority: "P1" })).map((r) => r.id)).toEqual(["approval-2"]);
     await api.unassignRequest("approval-2");
@@ -157,6 +157,97 @@ describe("the Procurement sample data", () => {
     const api = createMockProcurementApi(user);
     await api.setPriority("seed-3", "P2");
     await api.setPriority("approval-2", "P1");
-    expect((await api.listTeamQueue()).map((r) => r.id)).toEqual(["approval-2", "seed-3"]);
+    expect((await api.listTeamQueue()).map((r) => r.id)).toEqual(["approval-2", "seed-3", "team-2", "team-1"]);
+  });
+
+  it("lets the requester name another team lead while the request waits for its first decision, and refuses what the backend refuses", async () => {
+    const api = createMockProcurementApi(user);
+    await expect(api.changeTeamLead("seed-1", "casey.lane@example.com")).rejects.toThrow(/active team lead/);
+    await expect(api.changeTeamLead("seed-1", "alex.morgan@example.com")).resolves.toBeUndefined();
+    expect((await api.getRequest("seed-1")).teamLead?.email).toBe("alex.morgan@example.com");
+    await expect(api.changeTeamLead("seed-1", "alex.morgan@example.com")).rejects.toThrow(/cannot be the team lead/);
+    await expect(api.changeTeamLead("seed-3", "alex.morgan@example.com")).rejects.toThrow(/no longer waits/);
+    await expect(api.changeTeamLead("approval-1", "alex.morgan@example.com")).rejects.toThrow(/Only the requester/);
+  });
+
+  it("lets an admin confirm an approval once or reject the request, with a justification, and refuses what the backend refuses", async () => {
+    const api = createMockProcurementApi(user);
+    await expect(api.overrideRequest("team-1", { decision: "rejected", justification: " ", comment: "" })).rejects.toThrow(/justification/);
+    await expect(api.overrideRequest("seed-1", { decision: "rejected", justification: "No", comment: "" })).rejects.toThrow(/not found/);
+    await expect(api.overrideRequest("approval-1", { decision: "rejected", justification: "No", comment: "" })).rejects.toThrow(/not waiting/);
+    await expect(api.overrideRequest("team-2", { decision: "approved", justification: "Fine", comment: "" })).rejects.toThrow(/not waiting/);
+    await api.overrideRequest("team-1", { decision: "approved", justification: "Within budget", comment: "" });
+    expect((await api.getRequest("team-1")).teamLeadDecision).toMatchObject({ decision: "approved", isOverride: true });
+    await expect(api.overrideRequest("team-1", { decision: "approved", justification: "Again", comment: "" })).rejects.toThrow(/already confirmed/);
+    await api.overrideRequest("team-1", { decision: "rejected", justification: "Over budget", comment: "Please resubmit" });
+    const rejected = await api.getRequest("team-1");
+    expect(rejected.status).toBe("rejected");
+    expect(rejected.teamLeadDecision).toMatchObject({ decision: "rejected", notes: "Please resubmit", isOverride: true });
+  });
+
+  it("lists only the requests assigned to a person when asked, whatever the case of the email", async () => {
+    const api = createMockProcurementApi(user);
+    expect((await api.listTeamQueue({ assignee: "BLAKE.RIVERS@example.com" })).map((r) => r.id)).toEqual(["team-2"]);
+    expect(await api.listTeamQueue({ assignee: "nobody@example.com" })).toEqual([]);
+  });
+
+  it("gives each read of a request as a new object, so a save that changes it is seen as new data", async () => {
+    const api = createMockProcurementApi(user);
+    const before = await api.getRequest("team-1");
+    await api.addCollaborator("team-1", "kim@example.com");
+    const after = await api.getRequest("team-1");
+    expect(after).not.toBe(before);
+    expect(after.collaborators).toEqual(["kim@example.com"]);
+    expect(before.collaborators).toEqual([]);
+  });
+
+  it("has requests that someone else raised and approved, which the user can handle and whose budget they can change", async () => {
+    const api = createMockProcurementApi(user);
+    await api.assignRequest("team-1");
+    expect(await api.getRequest("team-1")).toMatchObject({ status: "assigned", assignee: user.email });
+    const budget = (await api.getRequest("team-1")).budget;
+    await api.changeBudget("team-1", { budget: { ...budget, engagementCode: "ENG-2041" }, budgetApproverId: "10" });
+    expect((await api.getRequest("team-1")).budget.engagementCode).toBe("ENG-2041");
+  });
+  it("lets an admin add, change and stop offering a budget approver, and offers the form only the ones who are active and cover the scope", async () => {
+    const api = createMockProcurementApi(user);
+    const lookups = await api.getLookups();
+    const unit = lookups.businessUnits[0].value;
+    await api.addBudgetApprover("drew.parker@example.com", { businessUnits: [unit], regions: [] });
+    const added = (await api.listBudgetApproverSettings()).find((a) => a.email === "drew.parker@example.com");
+    expect(added).toMatchObject({ name: "Drew Parker", isActive: true, businessUnits: [unit], regions: [] });
+    expect((await api.getBudgetApprovers({ businessUnit: unit, region: "" })).map((a) => a.name)).toEqual(["Budget Owner", "Drew Parker"]);
+    await api.changeBudgetApprover(added!.id, { isActive: false, businessUnits: [unit], regions: [] });
+    expect((await api.getBudgetApprovers({ businessUnit: unit, region: "" })).map((a) => a.name)).toEqual(["Budget Owner"]);
+  });
+
+  it("refuses a budget approver with no scope, an unknown scope, someone who is not an employee, or someone who already is one", async () => {
+    const api = createMockProcurementApi(user);
+    const unit = (await api.getLookups()).businessUnits[0].value;
+    await expect(api.addBudgetApprover("drew.parker@example.com", { businessUnits: [], regions: [] })).rejects.toThrow(/at least one/);
+    await expect(api.addBudgetApprover("drew.parker@example.com", { businessUnits: ["nope"], regions: [] })).rejects.toThrow(/cannot be used/);
+    await expect(api.addBudgetApprover("nobody@example.com", { businessUnits: [unit], regions: [] })).rejects.toThrow(/active employee/);
+    await expect(api.addBudgetApprover("Budget.Owner@example.com", { businessUnits: [unit], regions: [] })).rejects.toThrow(/already/);
+    await expect(api.changeBudgetApprover("99", { isActive: true, businessUnits: [unit], regions: [] })).rejects.toThrow(/not found/);
+  });
+  it("lets an admin add an option and stop offering another, so the form's lists follow", async () => {
+    const api = createMockProcurementApi(user);
+    await api.addReferenceOption({ kind: "PRODUCT", code: "PRD-99", label: "Ballerina Central" });
+    const listed = await api.listReferenceSettings();
+    const region = listed.find((o) => o.kind === "REGION")!;
+    await api.changeReferenceOption(region.id, { label: region.label, isActive: false });
+    const lookups = await api.getLookups();
+    expect(lookups.products.map((c) => c.label)).toContain("Ballerina Central");
+    expect(lookups.regions.map((c) => c.value)).not.toContain(region.code);
+    expect((await api.listReferenceSettings()).find((o) => o.id === region.id)).toMatchObject({ isActive: false });
+  });
+
+  it("refuses an option with a blank or repeated code, or a blank label, and one that is not there", async () => {
+    const api = createMockProcurementApi(user);
+    const first = (await api.listReferenceSettings())[0];
+    await expect(api.addReferenceOption({ kind: first.kind, code: " ", label: "X" })).rejects.toThrow(/Invalid code/);
+    await expect(api.addReferenceOption({ kind: first.kind, code: first.code, label: "X" })).rejects.toThrow(/already/);
+    await expect(api.addReferenceOption({ kind: first.kind, code: "NEW-1", label: " " })).rejects.toThrow(/Invalid label/);
+    await expect(api.changeReferenceOption("999", { label: "X", isActive: true })).rejects.toThrow(/not found/);
   });
 });

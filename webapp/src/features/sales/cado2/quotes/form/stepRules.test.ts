@@ -145,6 +145,20 @@ describe("stepChecks", () => {
     expect(step3({ specialTermsEnabled: false, lines: services }).map((c) => c.field)).toEqual(["specialTerms.billing"]);
   });
 
+  // D186: so do "See Special Terms" payment terms.
+  it("needs the special terms on when the payment terms say See Special Terms", () => {
+    const step3 = (v: Partial<DraftFormValues>) => stepChecks({ ...complete(), netTermsDays: "SPECIAL_TERMS", ...v })[3];
+    expect(step3({ specialTermsEnabled: false })).toEqual([
+      {
+        field: "specialTerms.payment",
+        message: "Payment terms say See Special Terms: switch on special terms and describe the payment terms",
+      },
+    ]);
+    expect(step3({ specialTermsEnabled: true, specialTerms: "Payment within 120 days" })).toEqual([]);
+    // Chosen, so nothing missing on Commercials.
+    expect(stepChecks({ ...complete(), netTermsDays: "SPECIAL_TERMS" })[2].map((c) => c.field)).not.toContain("netTermsDays");
+  });
+
   it("needs the partner's commission on a partner-led quote", () => {
     const products = (v: Partial<DraftFormValues>) => stepChecks({ ...complete(), ...v })[1];
     expect(products({ partnerCommissionPercent: "" }).map((c) => c.field)).toEqual(["partnerCommissionPercent"]);

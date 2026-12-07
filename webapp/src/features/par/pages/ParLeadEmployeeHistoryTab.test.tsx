@@ -58,6 +58,8 @@ vi.mock("@tanstack/react-query", () => ({
     if (queryKey[0] === "leave-employees") return thumbnails;
     if (queryKey[0] === "par-rating") return singleRating;
     if (queryKey[0] === "par-employee-reviews") return reviews;
+    // A PAR 1.0 cycle: no PAR 2.0 forms.
+    if (queryKey[0] === "par-cycle-forms") return { data: [], isLoading: false, isError: false, error: null };
     return { data: undefined, isLoading: false, isError: false };
   },
   useQueries: ({ queries }: { queries: Array<{ queryKey: unknown[] }> }) =>
@@ -120,6 +122,7 @@ beforeEach(() => {
     { employeeName: "Jane Doe", workEmail: "jane@example.com" },
     { employeeName: "Amy Lee", workEmail: "amy@example.com" },
   ];
+  thumbnails.data = [{ workEmail: "jane@example.com", employeeThumbnail: "https://photos.test/jane.jpg" }];
   realCycles.isSuccess = true;
   realCycles.isLoading = false;
   realCycles.isError = false;
@@ -180,5 +183,24 @@ describe("ParLeadEmployeeHistoryTab", () => {
     // echoes as its selected-value display, so those would match twice.
     expect(await screen.findByText("Employee's Feedback")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "All employees" })).not.toBeInTheDocument();
+  });
+
+  it("shows each report's initial, with their photo over it once it has loaded, in the list and the picker", async () => {
+    show();
+    const janeRow = (await screen.findByText("Jane Doe")).closest('[role="button"]') as HTMLElement;
+    const photo = janeRow.querySelector("img")!;
+    expect(within(janeRow).getByText("J")).toBeInTheDocument();
+    expect(photo).toHaveAttribute("src", "https://photos.test/jane.jpg");
+    expect(photo).toHaveStyle({ opacity: "0" });
+    fireEvent.load(photo);
+    expect(photo).toHaveStyle({ opacity: "1" });
+    const amyRow = screen.getByText("Amy Lee").closest('[role="button"]') as HTMLElement;
+    expect(within(amyRow).getByText("A")).toBeInTheDocument();
+    expect(amyRow.querySelector("img")).toBeNull();
+
+    fireEvent.mouseDown(screen.getAllByRole("combobox")[1]);
+    const jane = within(await screen.findByRole("listbox")).getByText("Jane Doe").closest("li")!;
+    expect(within(jane).getByText("J")).toBeInTheDocument();
+    expect(jane.querySelector("img")).toHaveAttribute("src", "https://photos.test/jane.jpg");
   });
 });

@@ -24,15 +24,21 @@
 import type {
   Attachment,
   AttachmentsDraft,
-  BudgetApproverOption,
+  BudgetApproverScopes,
+  BudgetApproverSetting,
   Choice,
+  NewReferenceOption,
   Person,
   Priority,
   ProcurementLookups,
   ProcurementMe,
   PurchaseRequest,
   PurchaseRequestInput,
+  ReferenceKind,
+  ReferenceOptionChange,
+  ReferenceSetting,
 } from "../types";
+import { MAX_COLLABORATORS, MAX_OPTION_CODE_LENGTH, MAX_OPTION_LABEL_LENGTH } from "../types";
 import { emptyDetails, emptyEvent } from "../request-form/requestFormModel";
 import type { ProcurementApi } from "./procurementApi";
 
@@ -54,6 +60,9 @@ export const MOCK_DIRECTORY: readonly Person[] = [
 ];
 
 const TEAM_LEAD = MOCK_DIRECTORY[10];
+
+/** The sample Procurement team, taken from the sample people above. */
+const MOCK_TEAM: readonly Person[] = [MOCK_DIRECTORY[1], MOCK_DIRECTORY[3], MOCK_DIRECTORY[4]];
 
 /** People who are not leads, such as interns: the directory finds them only when leads are not asked for. */
 const NON_LEADS: ReadonlySet<string> = new Set(["casey.lane@example.com", "finley.brooks@example.com"]);
@@ -114,8 +123,6 @@ const MOCK_ENGAGEMENT_CODES: Choice[] = [
   { value: "ENG-1002", label: "ENG-1002 - Sales Operations" },
   { value: "ENG-2040", label: "ENG-2040 - Facilities" },
 ];
-
-const MOCK_BUDGET_APPROVERS: BudgetApproverOption[] = [{ id: "10", name: "Budget Owner" }];
 
 /** The code of a sample list entry, found by its label. */
 const codeOf = (list: Choice[], label: string): string => list.find((c) => c.label === label)?.value ?? "";
@@ -299,6 +306,64 @@ function approvalSeeds(approver: Person): PurchaseRequest[] {
   ];
 }
 
+/**
+ * Approved requests that someone else raised and someone else approved, which is what a Procurement user handles:
+ * a request the signed-in user raised or approved cannot be handled by them.
+ */
+function teamSeeds(): PurchaseRequest[] {
+  const L = MOCK_LOOKUPS;
+  const lead = MOCK_DIRECTORY[3];
+  const approved = { decision: "approved" as const, notes: "", decidedAt: "2026-11-07T10:00:00.000Z", decidedBy: lead.email, isOverride: false };
+  const base = {
+    additionalApprovers: [],
+    notes: "",
+    teamLead: lead,
+    teamLeadDecision: approved,
+    budgetApproverId: "10",
+    budgetApproverName: "Budget Owner",
+    vendors: [{ name: "Acme Supplies", website: "https://www.acme.example.com", contact: "", email: "", phone: "" }],
+    budget: {
+      category: codeOf(L.budgetCategories, "Facilities & Office"),
+      businessUnit: codeOf(L.businessUnits, "Facilities & Admin"),
+      product: codeOf(L.products, "Not product-specific"),
+      region: codeOf(L.regions, "APAC - Sri Lanka"),
+      engagementCode: "ENG-2040",
+      salesforceCampaign: "",
+    },
+    category: "NON-IT" as const,
+    submittedAt: "2026-11-06T09:00:00.000Z",
+    updatedAt: "2026-11-07T10:00:00.000Z",
+  };
+  return [
+    {
+      ...base,
+      id: "team-1",
+      reference: "PR-2026-00012",
+      title: "Ergonomic chairs for the Colombo office",
+      status: "approved",
+      requester: MOCK_DIRECTORY[2],
+      priority: null,
+      assignee: "",
+      collaborators: [],
+      event: emptyEvent(),
+      details: { ...emptyDetails(), description: "Forty ergonomic chairs.", businessJustification: "Replaces chairs that are past repair." },
+    },
+    {
+      ...base,
+      id: "team-2",
+      reference: "PR-2026-00013",
+      title: "Printer toner and paper",
+      status: "assigned",
+      requester: MOCK_DIRECTORY[0],
+      priority: "P2",
+      assignee: MOCK_DIRECTORY[1].email,
+      collaborators: [MOCK_DIRECTORY[2].email],
+      event: emptyEvent(),
+      details: { ...emptyDetails(), description: "Toner and paper for the second floor printers.", businessJustification: "Current stock runs out this month." },
+    },
+  ];
+}
+
 /** The most urgent first; a request with no priority yet comes last. */
 const urgencyRank = (priority: Priority | null): number => (priority ? ["P1", "P2", "P3"].indexOf(priority) : 3);
 
@@ -310,11 +375,76 @@ function titleFor(input: PurchaseRequestInput): string {
 function buildMockProcurementApi(user: Person): ProcurementApi {
   const requests: PurchaseRequest[] = seedRequests(user);
   const toApprove: PurchaseRequest[] = approvalSeeds(user);
+  const forTeam: PurchaseRequest[] = teamSeeds();
   let counter = requests.length;
-  const me: ProcurementMe = { ...user, roles: ["procurement_user"], teamLead: TEAM_LEAD, approvalExempt: false };
+  const confirmed = new Set<string>();
+  const me: ProcurementMe = { ...user, roles: ["procurement_user", "procurement_admin"], teamLead: TEAM_LEAD, approvalExempt: false, isApprover: true };
+  const approvers: BudgetApproverSetting[] = [
+    {
+      id: "10",
+      name: "Budget Owner",
+      email: "budget.owner@example.com",
+      isActive: true,
+      businessUnits: MOCK_LOOKUPS.businessUnits.map((c) => c.value),
+      regions: MOCK_LOOKUPS.regions.map((c) => c.value),
+    },
+  ];
+  let approverCounter = 10;
+
+  const LIST_KINDS: Record<keyof ProcurementLookups, ReferenceKind> = {
+    budgetCategories: "BUDGET_CATEGORY",
+    businessUnits: "BUSINESS_UNIT",
+    products: "PRODUCT",
+    regions: "REGION",
+  };
+  let optionCounter = 0;
+  const options: ReferenceSetting[] = (Object.keys(LIST_KINDS) as (keyof ProcurementLookups)[]).flatMap((list) =>
+    MOCK_LOOKUPS[list].map((c) => ({
+      id: String((optionCounter += 1)),
+      kind: LIST_KINDS[list],
+      code: c.value,
+      label: c.label,
+      isActive: true,
+    })),
+  );
+  const offered = (kind: ReferenceKind): Choice[] =>
+    options.filter((o) => o.kind === kind && o.isActive).map(({ code, label }) => ({ value: code, label }));
+  /** The lists as the form sees them: only the options that are offered. */
+  const currentLookups = (): ProcurementLookups => ({
+    budgetCategories: offered("BUDGET_CATEGORY"),
+    businessUnits: offered("BUSINESS_UNIT"),
+    products: offered("PRODUCT"),
+    regions: offered("REGION"),
+  });
+  /** Refuses a blank label, or one over the backend's limit. */
+  const assertLabel = (label: string): void => {
+    if (label.trim() === "" || label.trim().length > MAX_OPTION_LABEL_LENGTH) throw new Error("Invalid label.");
+  };
+
+  /** Refuses the call unless the sample user is a Procurement admin. */
+  const assertAdmin = (): void => {
+    if (!me.roles.includes("procurement_admin")) throw new Error("You are not allowed to do this.");
+  };
+
+  /** Refuses an approver who covers nothing, or a business unit or region the lists do not have. */
+  const assertScopes = ({ businessUnits, regions }: BudgetApproverScopes): void => {
+    if (businessUnits.length + regions.length === 0) throw new Error("Add at least one business unit or region.");
+    const known = (kind: ReferenceKind, codes: string[]) =>
+      codes.every((code) => options.some((o) => o.kind === kind && o.code === code));
+    if (!known("BUSINESS_UNIT", businessUnits) || !known("REGION", regions)) {
+      throw new Error("A business unit or region cannot be used.");
+    }
+  };
+
+  /** The sample budget approver with this id, or an error when there is none. */
+  const findApprover = (id: string): BudgetApproverSetting => {
+    const found = approvers.find((a) => a.id === id);
+    if (!found) throw new Error("The budget approver was not found.");
+    return found;
+  };
 
   const find = (requestId: string): PurchaseRequest => {
-    const found = [...requests, ...toApprove].find((r) => r.id === requestId);
+    const found = [...requests, ...toApprove, ...forTeam].find((r) => r.id === requestId);
     if (!found) throw new Error("Request not found.");
     return found;
   };
@@ -359,12 +489,17 @@ function buildMockProcurementApi(user: Person): ProcurementApi {
     attached.set(requestId, kept);
   };
 
-  const approverName = (id: string): string => MOCK_BUDGET_APPROVERS.find((a) => a.id === id)?.name ?? "";
+  const approverName = (id: string): string => approvers.find((a) => a.id === id)?.name ?? "";
 
   return {
     getMe: async () => me,
-    getLookups: async () => MOCK_LOOKUPS,
-    getBudgetApprovers: async ({ businessUnit, region }) => (businessUnit || region ? MOCK_BUDGET_APPROVERS : []),
+    getLookups: async () => currentLookups(),
+    getBudgetApprovers: async ({ businessUnit, region }) =>
+      businessUnit || region
+        ? approvers
+            .filter((a) => a.isActive && (a.businessUnits.includes(businessUnit) || a.regions.includes(region)))
+            .map(({ id, name }) => ({ id, name }))
+        : [],
     getEngagementCodes: async (businessUnitName) => (businessUnitName ? MOCK_ENGAGEMENT_CODES : []),
     searchDirectory: async (query, leadsOnly) => {
       const q = query.trim().toLowerCase();
@@ -380,7 +515,8 @@ function buildMockProcurementApi(user: Person): ProcurementApi {
       [...requests]
         .sort((a, b) => (b.submittedAt ?? b.updatedAt).localeCompare(a.submittedAt ?? a.updatedAt))
         .map(({ id, reference, title, category, status, submittedAt, updatedAt }) => ({ id, reference, title, category, status, submittedAt, updatedAt })),
-    getRequest: async (requestId) => find(requestId),
+    // A copy, so that a save which changes the stored request is seen as new data by the screens that read it.
+    getRequest: async (requestId) => ({ ...find(requestId) }),
     submitRequest: async (input) => {
       if (!input.declarationAccepted) throw new Error("Confirm the declaration before submitting.");
       assertApprovers(input);
@@ -459,9 +595,24 @@ function buildMockProcurementApi(user: Person): ProcurementApi {
         updatedAt: new Date().toISOString(),
       });
     },
-    listTeamQueue: async ({ status, priority } = {}) =>
-      [...requests, ...toApprove]
+    overrideRequest: async (requestId, { decision, justification, comment }) => {
+      const found = find(requestId);
+      if (!me.roles.includes("procurement_admin")) throw new Error("You are not allowed to do this.");
+      if (found.requester.email.toLowerCase() === user.email.toLowerCase()) throw new Error("Request not found.");
+      if (found.status !== "approved") throw new Error("This request is not waiting for a decision.");
+      if (justification.trim() === "") throw new Error("Invalid justification.");
+      if (decision === "approved" && confirmed.has(requestId)) throw new Error("This approval was already confirmed.");
+      if (decision === "approved") confirmed.add(requestId);
+      Object.assign(found, {
+        status: decision === "approved" ? "approved" : "rejected",
+        teamLeadDecision: { decision, notes: comment.trim(), decidedAt: new Date().toISOString(), decidedBy: user.email, isOverride: true },
+        updatedAt: new Date().toISOString(),
+      });
+    },
+    listTeamQueue: async ({ status, priority, assignee } = {}) =>
+      [...requests, ...toApprove, ...forTeam]
         .filter((r) => (r.status === "approved" || r.status === "assigned") && (!status || r.status === status) && (!priority || r.priority === priority))
+        .filter((r) => !assignee || r.assignee.toLowerCase() === assignee.toLowerCase())
         .sort((a, b) => urgencyRank(a.priority) - urgencyRank(b.priority))
         .map(({ id, reference, title, category, status: stage, priority: urgency, assignee, requester, updatedAt }) => ({
           id,
@@ -490,6 +641,16 @@ function buildMockProcurementApi(user: Person): ProcurementApi {
       if (found.status !== "approved" && found.status !== "assigned") throw new Error("Only an approved or assigned request has a priority.");
       Object.assign(found, { priority, updatedAt: new Date().toISOString() });
     },
+    changeTeamLead: async (requestId, email) => {
+      const found = find(requestId);
+      if (found.requester.email.toLowerCase() !== user.email.toLowerCase()) throw new Error("Only the requester can change the team lead.");
+      if (found.status !== "submitted" || found.teamLeadDecision.decision !== "pending") throw new Error("The request no longer waits for a decision.");
+      const lead = MOCK_DIRECTORY.find((p) => p.email.toLowerCase() === email.toLowerCase());
+      if (!lead || NON_LEADS.has(lead.email)) throw new Error("The person must be an active team lead.");
+      const taken = [found.requester.email, found.teamLead?.email ?? "", ...found.additionalApprovers].map((e) => e.toLowerCase());
+      if (taken.includes(lead.email.toLowerCase())) throw new Error("That person cannot be the team lead of this request.");
+      Object.assign(found, { teamLead: lead, updatedAt: new Date().toISOString() });
+    },
     cancelRequest: async (requestId) => {
       const existing = find(requestId);
       if (existing.status !== "submitted" && existing.status !== "rejected") {
@@ -505,6 +666,75 @@ function buildMockProcurementApi(user: Person): ProcurementApi {
       const found = (attached.get(requestId) ?? []).find((a) => a.meta.id === attachmentId);
       if (!found) throw new Error("Attachment not found.");
       return found.blob;
+    },
+    listTeamMembers: async () => [...MOCK_TEAM],
+    changeBudget: async (requestId, { budget, budgetApproverId }) => {
+      const found = find(requestId);
+      if (found.status !== "approved" && found.status !== "assigned") throw new Error("Only an approved or assigned request can change its budget.");
+      if (found.category === "NON-IT" && budget.engagementCode.trim() === "") throw new Error("A Non-IT request keeps its engagement code.");
+      Object.assign(found, { budget, budgetApproverId, budgetApproverName: approverName(budgetApproverId), updatedAt: new Date().toISOString() });
+    },
+    addCollaborator: async (requestId, email) => {
+      const found = find(requestId);
+      if (found.status !== "approved" && found.status !== "assigned") throw new Error("Only an approved or assigned request can have collaborators.");
+      if (found.collaborators.some((c) => c.toLowerCase() === email.toLowerCase())) throw new Error("That person is a collaborator already.");
+      if (found.collaborators.length >= MAX_COLLABORATORS) throw new Error(`A request has at most ${MAX_COLLABORATORS} collaborators.`);
+      Object.assign(found, { collaborators: [...found.collaborators, email], updatedAt: new Date().toISOString() });
+    },
+    removeCollaborator: async (requestId, email) => {
+      const found = find(requestId);
+      Object.assign(found, { collaborators: found.collaborators.filter((c) => c.toLowerCase() !== email.toLowerCase()), updatedAt: new Date().toISOString() });
+    },
+    listBudgetApproverSettings: async () => {
+      assertAdmin();
+      return approvers
+        .map((a) => ({ ...a, businessUnits: [...a.businessUnits], regions: [...a.regions] }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    },
+    addBudgetApprover: async (email, scopes) => {
+      assertAdmin();
+      assertScopes(scopes);
+      const employee = MOCK_DIRECTORY.find((p) => p.email.toLowerCase() === email.trim().toLowerCase());
+      if (!employee) throw new Error("The approver must be an active employee.");
+      if (approvers.some((a) => a.email.toLowerCase() === employee.email.toLowerCase())) {
+        throw new Error("That person is a budget approver already.");
+      }
+      approverCounter += 1;
+      approvers.push({
+        id: String(approverCounter),
+        name: employee.name,
+        email: employee.email,
+        isActive: true,
+        ...scopes,
+      });
+    },
+    changeBudgetApprover: async (id, { isActive, ...scopes }) => {
+      assertAdmin();
+      assertScopes(scopes);
+      Object.assign(findApprover(id), { isActive, ...scopes });
+    },
+    listReferenceSettings: async () => {
+      assertAdmin();
+      return options
+        .map((o) => ({ ...o }))
+        .sort((a, b) => a.kind.localeCompare(b.kind) || a.label.localeCompare(b.label));
+    },
+    addReferenceOption: async ({ kind, code, label }: NewReferenceOption) => {
+      assertAdmin();
+      const trimmed = code.trim();
+      if (trimmed === "" || trimmed.length > MAX_OPTION_CODE_LENGTH) throw new Error("Invalid code.");
+      assertLabel(label);
+      if (options.some((o) => o.kind === kind && o.code === trimmed)) {
+        throw new Error("That code is in the list already.");
+      }
+      options.push({ id: String((optionCounter += 1)), kind, code: trimmed, label: label.trim(), isActive: true });
+    },
+    changeReferenceOption: async (id: string, { label, isActive }: ReferenceOptionChange) => {
+      assertAdmin();
+      assertLabel(label);
+      const found = options.find((o) => o.id === id);
+      if (!found) throw new Error("The option was not found.");
+      Object.assign(found, { label: label.trim(), isActive });
     },
   };
 }

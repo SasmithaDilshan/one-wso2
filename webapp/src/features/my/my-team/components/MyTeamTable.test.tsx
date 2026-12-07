@@ -40,7 +40,9 @@ function employee(over: Partial<Employee> = {}): Employee {
 function renderTable(over: Partial<Parameters<typeof MyTeamTable>[0]> = {}) {
   const onSort = vi.fn();
   const onPageChange = vi.fn();
+  const onPageSizeChange = vi.fn();
   const onClearFilters = vi.fn();
+  const onClearSearch = vi.fn();
   render(
     <MemoryRouter initialEntries={["/me/my-team"]}>
       <Routes>
@@ -57,7 +59,10 @@ function renderTable(over: Partial<Parameters<typeof MyTeamTable>[0]> = {}) {
               hasFilters={false}
               onSort={onSort}
               onPageChange={onPageChange}
+              onPageSizeChange={onPageSizeChange}
               onClearFilters={onClearFilters}
+              searchOnly={false}
+              onClearSearch={onClearSearch}
               {...over}
             />
           }
@@ -66,17 +71,34 @@ function renderTable(over: Partial<Parameters<typeof MyTeamTable>[0]> = {}) {
       </Routes>
     </MemoryRouter>,
   );
-  return { onSort, onPageChange, onClearFilters };
+  return { onSort, onPageChange, onPageSizeChange, onClearFilters, onClearSearch };
 }
 
 const header = (name: string) => screen.getByRole("columnheader", { name });
 
+describe("MyTeamTable headings", () => {
+  it("are in sentence case, as on All Employees", () => {
+    renderTable();
+    const names = screen.getAllByRole("columnheader").map((h) => h.textContent);
+    expect(names).toEqual(expect.arrayContaining(["External designation", "Employment type", "Start date"]));
+  });
+});
+
+describe("MyTeamTable status", () => {
+  it("is the standard status chip, as on All Employees", () => {
+    renderTable();
+    const chip = screen.getAllByText("Active")[0].closest<HTMLElement>(".MuiChip-root")!;
+    expect(getComputedStyle(chip).height).not.toBe("20px");
+    expect(getComputedStyle(chip).fontSize).not.toBe("10.5px");
+  });
+});
+
 describe("MyTeamTable sorting", () => {
   // The headline test. The server rejects this field, and the source app leaves
   // its header clickable so clicking it fails with a 400.
-  it("does not make External Designation sortable", () => {
+  it("does not make External designation sortable", () => {
     renderTable();
-    const cell = header("External Designation");
+    const cell = header("External designation");
     expect(cell).not.toHaveAttribute("aria-sort");
     expect(within(cell).queryByRole("button")).toBeNull();
   });
@@ -247,6 +269,23 @@ describe("MyTeamTable empty states", () => {
     expect(onClearFilters).toHaveBeenCalledTimes(1);
   });
 
+  // "Clear filters" keeps the search, as people-app's does — so when the search
+  // is the only thing narrowing the list, that button had nothing to clear and
+  // the empty list stayed empty.
+  it("offers to clear the search when only the search is narrowing", async () => {
+    const { onClearFilters, onClearSearch } = renderTable({
+      employees: [],
+      total: 0,
+      hasFilters: true,
+      searchOnly: true,
+    });
+    expect(screen.getByText("No one matches this search.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Clear search" }));
+    expect(onClearSearch).toHaveBeenCalledTimes(1);
+    expect(onClearFilters).not.toHaveBeenCalled();
+  });
+
   // Happens when the list shrinks underneath you.
   it("offers a way back when the page is past the end", async () => {
     const { onPageChange } = renderTable({ employees: [], total: 90, page: 4, pageSize: 25 });
@@ -255,5 +294,23 @@ describe("MyTeamTable empty states", () => {
     ).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole("button", { name: "Go to the last page" }));
     expect(onPageChange).toHaveBeenCalledWith(4); // ceil(90/25) = 4
+  });
+
+  // As All Employees pages: 10 / 25 / 50 a page, from 10.
+  it("pages as All Employees does, with a choice of 10, 25 or 50 rows", async () => {
+    const user = userEvent.setup();
+    const { onPageChange, onPageSizeChange } = renderTable({ total: 42, page: 2, pageSize: 10 });
+    expect(screen.getByText("11–20 of 42")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /next page/i }));
+    expect(onPageChange).toHaveBeenCalledWith(3);
+    await user.click(screen.getByRole("button", { name: /previous page/i }));
+    expect(onPageChange).toHaveBeenCalledWith(1);
+
+    await user.click(screen.getByRole("combobox", { name: /rows per page/i }));
+    const sizes = within(screen.getByRole("listbox")).getAllByRole("option").map((o) => o.textContent);
+    expect(sizes).toEqual(["10", "25", "50"]);
+    await user.click(screen.getByRole("option", { name: "25" }));
+    expect(onPageSizeChange).toHaveBeenCalledWith(25);
   });
 });

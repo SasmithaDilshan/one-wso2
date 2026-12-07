@@ -22,7 +22,12 @@ import { renderHook } from "@testing-library/react";
 // its answers (allowed / refused / failed / not there yet) map onto the gate.
 const query = vi.hoisted(() => ({
   value: {} as {
-    data?: { isEmployee: boolean; isPeopleOperationsAdmin: boolean; isFinanceAdmin: boolean };
+    data?: {
+      isEmployee: boolean;
+      isPeopleOperationsAdmin: boolean;
+      isFinanceAdmin: boolean;
+      isReportViewer: boolean;
+    };
     isPending: boolean;
     isError: boolean;
     error?: unknown;
@@ -48,7 +53,7 @@ import { HttpError } from "@api/http";
 import { useBankingAccess } from "./useBankingAccess";
 
 const answer = (isEmployee: boolean) => ({
-  data: { isEmployee, isPeopleOperationsAdmin: false, isFinanceAdmin: false },
+  data: { isEmployee, isPeopleOperationsAdmin: false, isFinanceAdmin: false, isReportViewer: false },
   isPending: false,
   isError: false,
   refetch: vi.fn(),

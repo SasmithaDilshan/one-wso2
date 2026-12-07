@@ -37,7 +37,7 @@ import { canAnimate, pop, rise } from "../util/libraryMotion";
 import { LIBRARY_TOPICS } from "../util/libraryTopics";
 import { useScrollAreaHeight } from "../util/useScrollAreaHeight";
 import { useSlowAfter } from "../util/useSlowAfter";
-import { libraryPath } from "../smartSearchPaths";
+import { libraryPath, SMART_SEARCH_SOURCE_NAME } from "../smartSearchPaths";
 import AnswerCard from "./AnswerCard";
 import PreviewPanel from "./PreviewPanel";
 import ResultCard from "./ResultCard";
@@ -195,7 +195,7 @@ export default function LibraryResults({ query, onSearch, onBack }: LibraryResul
         <Stack direction="row" spacing={1} sx={{ alignItems: "center", color: "text.secondary" }}>
           <SearchIcon size={16} />
           <Typography variant="body2">
-            {slowSearch ? "Still searching - this is taking longer than usual. The service may be busy." : "Searching Pitstop…"}
+            {slowSearch ? "Still searching - this is taking longer than usual. The service may be busy." : `Searching ${SMART_SEARCH_SOURCE_NAME}…`}
           </Typography>
         </Stack>
         <Box sx={RESULTS_GRID_SX}>
@@ -214,8 +214,8 @@ export default function LibraryResults({ query, onSearch, onBack }: LibraryResul
   } else if (isStatus(sources.error, 403)) {
     body = (
       <ErrorNotice severity="info">
-        You don&apos;t have access to Pitstop content, so Ask Sales can&apos;t search for you. Ask the Sales team
-        admins to check your Pitstop access.
+        You don&apos;t have access to {SMART_SEARCH_SOURCE_NAME} content, so Ask Sales can&apos;t search for you. Ask the Sales team
+        admins to check your {SMART_SEARCH_SOURCE_NAME} access.
       </ErrorNotice>
     );
   } else if (isStatus(sources.error, 429)) {

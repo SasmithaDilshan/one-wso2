@@ -15,7 +15,7 @@
 // under the License.
 
 import { useState } from "react";
-import { Box, Button, Card, Chip, Dialog, DialogContent, DialogTitle, Divider, Grid, IconButton, Link, Skeleton, Stack, Tab, Tabs, Tooltip, Typography } from "@wso2/oxygen-ui";
+import { Box, Button, Card, Chip, Divider, Grid, IconButton, Link, Skeleton, Stack, Tab, Tabs, Tooltip, Typography } from "@wso2/oxygen-ui";
 import {
   ArrowLeftIcon,
   CalendarIcon,
@@ -35,13 +35,15 @@ import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import ConfirmationDialog, { type ConfirmationContent } from "@components/confirmation-dialog/ConfirmationDialog";
 import { formatShortDate } from "../util/parDate";
+import { isDeadlinePassed } from "../util/parDeadline";
 import { calculateCycleActiveStep } from "../util/parCycleActiveStep";
 import { calculateTeamsCompletionTotals } from "../util/parTeamsSummary";
 import { useParAdminTeams } from "../api/useParAdmin";
 import { useSetParCycleStatus } from "../api/useParMutations";
+import { useParShowsPar2 } from "../api/useReview360";
 import ParCompletionKpiTile from "./ParCompletionKpiTile";
 import ParCompletionOverview from "./ParCompletionOverview";
-import ParCycleDatesStepper from "./ParCycleDatesStepper";
+import ParCycleDatesDialog from "./ParCycleDatesDialog";
 import ParLeadReviewTabs from "./ParLeadReviewTabs";
 import ParOrgTeamRoster from "./ParOrgTeamRoster";
 import ParOrgTeamViewTab from "./ParOrgTeamViewTab";
@@ -49,6 +51,7 @@ import ParOrgEmployeeViewTab from "./ParOrgEmployeeViewTab";
 import ParOrgRejectedReviewsTab from "./ParOrgRejectedReviewsTab";
 import ParOrgQuotaAllocationsTab from "./ParOrgQuotaAllocationsTab";
 import ParBulkReminderDialog from "./ParBulkReminderDialog";
+import ParLeadership360RequestDialog from "./ParLeadership360RequestDialog";
 import ParCycleSettingsDialog from "./ParCycleSettingsDialog";
 import ParSyncEmployeeDialog from "./ParSyncEmployeeDialog";
 import ParViewReportsDialog from "./ParViewReportsDialog";
@@ -71,6 +74,11 @@ export default function ParOrgSummary({
   const teams = useParAdminTeams(cycle.parCycleId);
   const closeCycle = useSetParCycleStatus(cycle.parCycleId);
   const { showSuccess, showError } = useNotifications();
+  // PAR admins ask for Leadership 360° feedback in bulk while an open PAR 2.0 cycle takes 360° feedback.
+  const par2 = useParShowsPar2(historyMode ? undefined : cycle.parCycleId);
+  const takes360Feedback =
+    !historyMode && cycle.parCycleStatus === "OPEN" && !isDeadlinePassed(cycle.parThreeSixtyRatingDeadline);
+  const canRequestLeadership360 = takes360Feedback && par2.showsPar2;
 
   const [tab, setTab] = useState(0);
   const [selectedTeam, setSelectedTeam] = useState<ParTeamSummary | undefined>(undefined);
@@ -80,6 +88,7 @@ export default function ParOrgSummary({
   const [cycleDatesOpen, setCycleDatesOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [bulkReminderOpen, setBulkReminderOpen] = useState(false);
+  const [leadership360RequestsOpen, setLeadership360RequestsOpen] = useState(false);
   const [syncEmployeeOpen, setSyncEmployeeOpen] = useState(false);
   const [viewReportsOpen, setViewReportsOpen] = useState(false);
   const [closeConfirm, setCloseConfirm] = useState<ConfirmationContent | null>(null);
@@ -167,6 +176,16 @@ export default function ParOrgSummary({
               <Button variant="outlined" size="small" startIcon={<SendIcon size={16} />} onClick={() => setBulkReminderOpen(true)}>
                 Bulk Reminders
               </Button>
+              {canRequestLeadership360 && (
+                <Button
+                  variant="outlined"
+                  size="small"
+                  startIcon={<UsersIcon size={16} />}
+                  onClick={() => setLeadership360RequestsOpen(true)}
+                >
+                  Request Leadership 360°
+                </Button>
+              )}
               <Tooltip title="Sync an Employee" arrow>
                 <IconButton size="small" onClick={() => setSyncEmployeeOpen(true)} aria-label="sync an employee">
                   <RefreshCwIcon size={17} />
@@ -205,6 +224,11 @@ export default function ParOrgSummary({
       </Stack>
 
       {teams.isLoading && <Skeleton variant="rectangular" height={100} sx={{ borderRadius: 2 }} />}
+      {takes360Feedback && par2.error && (
+        <ErrorNotice error={par2.error} onRetry={par2.retry} retrying={par2.retrying}>
+          Couldn't check whether Leadership 360° feedback can be requested in this cycle.
+        </ErrorNotice>
+      )}
       {teams.isError && (
         <ErrorNotice error={teams.error} onRetry={() => teams.refetch()} retrying={teams.isFetching}>
           Couldn't load completion status.
@@ -259,20 +283,21 @@ export default function ParOrgSummary({
         {tab === 3 && <ParOrgQuotaAllocationsTab cycle={cycle} />}
       </Card>
 
-      {/* Opened at width="80vw" rather than a fixed maxWidth breakpoint —
-          the five stepper steps need the room. */}
-      <Dialog open={cycleDatesOpen} onClose={() => setCycleDatesOpen(false)} maxWidth={false} slotProps={{ paper: { sx: { width: "80vw" } } }}>
-        <DialogTitle>Cycle Dates</DialogTitle>
-        <Divider />
-        <DialogContent sx={{ pt: 4, pb: 4 }}>
-          <ParCycleDatesStepper cycle={cycle} activeStep={calculateCycleActiveStep(cycle)} />
-        </DialogContent>
-      </Dialog>
+      <ParCycleDatesDialog
+        cycle={cycle}
+        open={cycleDatesOpen}
+        onClose={() => setCycleDatesOpen(false)}
+        activeStep={calculateCycleActiveStep(cycle)}
+      />
 
       {/* Conditionally rendered, like ParEditQuotaDialog, so a fresh instance
           (and fresh form state) mounts each time it's opened. */}
       {settingsOpen && <ParCycleSettingsDialog open onClose={() => setSettingsOpen(false)} cycle={cycle} />}
       <ParBulkReminderDialog open={bulkReminderOpen} onClose={() => setBulkReminderOpen(false)} />
+      {/* A fresh instance each time it opens, so no ticks or edits carry over. */}
+      {leadership360RequestsOpen && (
+        <ParLeadership360RequestDialog open cycle={cycle} onClose={() => setLeadership360RequestsOpen(false)} />
+      )}
       <ParSyncEmployeeDialog open={syncEmployeeOpen} onClose={() => setSyncEmployeeOpen(false)} cycle={cycle} />
       <ParViewReportsDialog open={viewReportsOpen} onClose={() => setViewReportsOpen(false)} cycle={cycle} />
       <ConfirmationDialog content={closeConfirm} onClose={() => setCloseConfirm(null)} />

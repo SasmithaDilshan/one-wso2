@@ -113,9 +113,6 @@ export default function StatusPanel({
         <Divider sx={{ my: 2 }} />
         <Stack spacing={0.75}>
           <Typography variant="caption" color="text.secondary">
-            Owner · {latest.quote.ownerEmail}
-          </Typography>
-          <Typography variant="caption" color="text.secondary">
             Last changed {day(v.updatedAt)} · {v.updatedByEmail}
           </Typography>
         </Stack>

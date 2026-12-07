@@ -15,10 +15,11 @@
 // under the License.
 
 import { useMemo } from "react";
-import { Avatar, Box, DataGrid, IconButton, Stack, Tooltip, Typography } from "@wso2/oxygen-ui";
+import { Box, DataGrid, IconButton, Stack, Tooltip, Typography } from "@wso2/oxygen-ui";
 import { EyeIcon } from "@wso2/oxygen-ui-icons-react";
 import { isLegacyEmployeeParDone, isLegacyLeadFeedbackDone, legacyEmployeeName, legacyOverallRating, rankSearchMatches } from "../util/parAdminHistory";
 import ParStatusChip from "./ParStatusChip";
+import ParPersonAvatar from "./ParPersonAvatar";
 import { ParGridSearch, ParGridToolbar } from "./parGridToolbar";
 import type { ParLegacyHistory } from "../api/types";
 
@@ -79,11 +80,12 @@ export default function ParAdminLegacyEmployeeViewTab({
         valueGetter: (_v, row) => legacyEmployeeName(row),
         renderCell: (params) => (
           <Box sx={{ display: "flex", alignItems: "center", height: "100%" }}>
-            <Avatar
+            <ParPersonAvatar
               src={thumbnailFor(params.row.employeeEmail) || undefined}
-              slotProps={{ img: { referrerPolicy: "no-referrer" } }}
               sx={{ mr: 2, height: "2.2rem", width: "2.2rem" }}
-            />
+            >
+              {params.value.charAt(0).toUpperCase()}
+            </ParPersonAvatar>
             {/* No migrated name: the email is already in the next column. */}
             <Typography variant="body2" sx={{ fontSize: 13, fontWeight: 600 }}>
               {params.value === params.row.employeeEmail ? "-" : params.value}

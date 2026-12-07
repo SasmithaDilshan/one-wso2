@@ -68,7 +68,6 @@ describe("QuoteSheet", () => {
       "Tax ID GB123",
       "Suite 400",
       "Strategic logo in the region",
-      "2026-09-M9",
     ]) {
       expect(screen.getAllByText(text).length, text).toBeGreaterThan(0);
     }
@@ -83,14 +82,34 @@ describe("QuoteSheet", () => {
     expect(screen.queryByRole("table", { name: "Yearly Schedule" })).toBeNull();
   });
 
-  it("shows one view with the internal details: price book, pricing rules, justification", () => {
+  it("shows one view with the internal details: price book, justification", () => {
     render(<QuoteSheet sheet={{ ...sheet, pricebookName: "FY26 USD" }} />);
     expect(screen.queryByRole("group", { name: "Quote view" })).toBeNull();
     // The quote's price book once, in the Deal section; not on every line.
     expect(screen.getByText("FY26 USD")).toBeInTheDocument();
     expect(within(screen.getByRole("table", { name: "Products" })).queryByText(/FY26 USD/)).toBeNull();
     expect(screen.getByText("Strategic logo in the region")).toBeInTheDocument();
-    expect(screen.getByText("2026-09-M9")).toBeInTheDocument();
+    // The pricing rules label is not shown: it means nothing to an AM.
+    expect(screen.queryByText("Pricing rules")).toBeNull();
+    expect(screen.queryByText("2026-09-M9")).toBeNull();
+  });
+
+  // D188: the justification sits under the products whose discounts it explains.
+  it("puts the justification right after Products", () => {
+    render(<QuoteSheet sheet={sheet} />);
+    const just = screen.getByRole("region", { name: "Justification" });
+    const after = (a: HTMLElement, b: HTMLElement) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(after(screen.getByRole("region", { name: "Products" }), just)).toBe(true);
+    expect(after(just, screen.getByRole("region", { name: "Commercial Terms" }))).toBe(true);
+    expect(after(just, screen.getByLabelText("Bill To"))).toBe(true);
+  });
+
+  // D186: payment terms written in the special terms.
+  it("shows See Special Terms payment terms", () => {
+    render(<QuoteSheet sheet={{ ...sheet, netTermsDays: null, paymentTermsSpecial: true }} />);
+    const terms = screen.getByRole("region", { name: "Commercial Terms" });
+    expect(terms).toHaveTextContent("Payment termsSee Special Terms");
+    expect(terms).toHaveTextContent("Written in the special terms");
   });
 
   it("marks gaps on a draft", () => {

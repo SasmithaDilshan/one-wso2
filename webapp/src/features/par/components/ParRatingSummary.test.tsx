@@ -14,27 +14,21 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import type { ParCycle, ParRating } from "../api/types";
 
-vi.mock("@features/leave/api/useLeaveData", () => ({ useLeaveEmployees: () => ({ data: [] }) }));
+vi.mock("@features/leave/api/useLeaveData", () => ({
+  useLeaveEmployees: () => ({
+    data: [{ workEmail: "hannah@example.com", firstName: "Hannah", lastName: "Lee", employeeThumbnail: "https://photos.test/hannah.jpg" }],
+  }),
+}));
 
 const { default: ParRatingSummary } = await import("./ParRatingSummary");
 
 const cycle = { parCycleConfigurations: {} } as Pick<ParCycle, "parCycleConfigurations">;
 const shared = (parSpecialRating: string) =>
   ({ parRating: "Successful", parSpecialRating, parLeadComment: "", parEmployeeComment: "" }) as unknown as ParRating;
-
-// PAR 2.0's changes come with the par2 flag: these tests have it on unless they say otherwise.
-const originalConfig = window.config;
-const setPar2 = (on: boolean) => {
-  window.config = { ...(originalConfig ?? {}), ONE_WSO2_PREVIEW_FEATURES: { par2: on } } as Window["config"];
-};
-beforeEach(() => setPar2(true));
-afterEach(() => {
-  window.config = originalConfig;
-});
 
 describe("ParRatingSummary", () => {
   it("shows no special-rating chip when there's no Top 5% or Top 20%", () => {
@@ -43,17 +37,18 @@ describe("ParRatingSummary", () => {
     expect(screen.queryByText(/Top 5%|Top 20%|Not Assigned/)).not.toBeInTheDocument();
   });
 
-  it("still says there's no Top 5% or Top 20% without PAR 2.0", () => {
-    setPar2(false);
-    render(<ParRatingSummary cycle={cycle} rating={shared("NOT_ASSIGNED")} />);
-    expect(screen.getByText("No Top 5%/20% Rating")).toBeInTheDocument();
-  });
-
   it("shows a Top 5% or Top 20% once the lead has given one", () => {
     const { unmount } = render(<ParRatingSummary cycle={cycle} rating={shared("TOP5P")} />);
     expect(screen.getByText("Top 5%")).toBeInTheDocument();
     unmount();
     render(<ParRatingSummary cycle={cycle} rating={shared("TOP20P")} />);
     expect(screen.getByText("Top 20%")).toBeInTheDocument();
+  });
+
+  it("shows who shared it with their photo", () => {
+    render(<ParRatingSummary cycle={cycle} rating={{ ...shared("NOT_ASSIGNED"), parRatingSharedBy: "hannah@example.com" }} />);
+    const chip = screen.getByText("Shared by Hannah Lee").closest(".MuiChip-root")!;
+    expect(chip.querySelector("img")).toHaveAttribute("src", "https://photos.test/hannah.jpg");
+    expect(chip.querySelector(".MuiChip-avatar")).toBeInTheDocument();
   });
 });

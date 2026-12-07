@@ -146,8 +146,8 @@ export function usePreviousOpportunityLines(opportunityIds: readonly string[], e
 }
 
 /**
- * A renewal opportunity's own product lines, sorted for import into the
- * quote (D178): read fresh from Salesforce on every mount. Off without an
+ * An opportunity's own product lines, sorted for import into the quote
+ * (D178, any type since D185): read fresh from Salesforce on every mount. Off without an
  * opportunity, currency or price book.
  */
 export function useOpportunityImport(opportunityId: string | null, currency: string, pricebookId: string, enabled: boolean) {

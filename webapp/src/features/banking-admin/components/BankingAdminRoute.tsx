@@ -21,14 +21,18 @@ import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useBankingAdminAccess } from "@features/my/api/useBankingAdminAccess";
 
 /**
- * Closes the Banking admin routes to callers who are neither a People Ops
- * nor a Finance admin. Same shape as BankingRoute (the employee gate): wait
- * rather than refuse while the backend has not answered yet, and treat a
- * failed read as a failure with a retry, not as a refusal.
+ * Closes the Banking admin routes to callers who hold none of this section's
+ * roles — People Ops admin, Finance admin, or the read-only report viewer.
+ * Same shape as BankingRoute (the employee gate): wait rather than refuse
+ * while the backend has not answered yet, and treat a failed read as a
+ * failure with a retry, not as a refusal.
  *
- * This is the "can reach the page at all" gate. Which of the four tabs a
- * caller who does get in may see is a separate, finer question — see
- * BankingAdminTabRoute and canSeeBankingAdminTab.
+ * This is the "can reach the page at all" gate, and getting past it does NOT
+ * mean the caller is an admin: a report viewer gets through here and may open
+ * the Report tab alone. Which of the four tabs a caller who does get in may
+ * see is a separate, finer question — see BankingAdminTabRoute and
+ * canSeeBankingAdminTab. Anything that only an admin may do has to check a
+ * flag of its own; this gate is not that check.
  */
 export default function BankingAdminRoute({ children }: { children: ReactNode }): JSX.Element | null {
   const access = useBankingAdminAccess();

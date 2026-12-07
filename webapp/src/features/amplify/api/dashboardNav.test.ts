@@ -71,6 +71,7 @@ describe("Amplify PO team rows", () => {
       "Current Posts",
       "Review own posts",
       "Points & corrections",
+      "Past Leaderboards",
       "Dashboarding",
       "Amplify Admin",
     ]);

@@ -25,7 +25,9 @@ vi.mock("@features/leave/api/useLeaveData", () => ({
   useLeaveEmployees: (enabled = true) => {
     enabledSeen.leave.push(enabled);
     return {
-      data: enabled ? [{ workEmail: "ada@wso2.com", firstName: "Ada", lastName: "Lovelace" }] : undefined,
+      data: enabled
+        ? [{ workEmail: "ada@example.com", firstName: "Ada", lastName: "Lovelace", employeeThumbnail: "https://photos.test/ada.jpg" }]
+        : undefined,
       isLoading: false,
     };
   },
@@ -37,8 +39,8 @@ vi.mock("../api/useLeadHistory", () => ({
     return {
       data: leadEmail
         ? [
-            { employeeName: "Lead Self", workEmail: "lead@wso2.com" },
-            { employeeName: "Grace Hopper", workEmail: "grace@wso2.com" },
+            { employeeName: "Lead Self", workEmail: "lead@example.com" },
+            { employeeName: "Grace Hopper", workEmail: "grace@example.com" },
           ]
         : undefined,
       isLoading: false,
@@ -69,10 +71,10 @@ function openOptions() {
 describe("ParSyncEmployeeDialog", () => {
   it("lists only the lead's own reports, without the lead", () => {
     enabledSeen.leave.length = 0;
-    render(<ParSyncEmployeeDialog open onClose={() => {}} cycle={cycle} leadEmail="lead@wso2.com" />);
+    render(<ParSyncEmployeeDialog open onClose={() => {}} cycle={cycle} leadEmail="lead@example.com" />);
     const options = openOptions();
     expect(options).toHaveLength(1);
-    expect(options[0]).toContain("grace@wso2.com");
+    expect(options[0]).toContain("grace@example.com");
     expect(enabledSeen.leave.every((enabled) => !enabled)).toBe(true);
   });
 
@@ -80,6 +82,14 @@ describe("ParSyncEmployeeDialog", () => {
     render(<ParSyncEmployeeDialog open onClose={() => {}} cycle={cycle} />);
     const options = openOptions();
     expect(options).toHaveLength(1);
-    expect(options[0]).toContain("ada@wso2.com");
+    expect(options[0]).toContain("ada@example.com");
+  });
+
+  it("shows each person's initial, with their photo over it once it has loaded", () => {
+    render(<ParSyncEmployeeDialog open onClose={() => {}} cycle={cycle} />);
+    openOptions();
+    const avatar = within(screen.getByRole("listbox")).getByRole("option").querySelector(".MuiAvatar-root")!;
+    expect(avatar).toHaveTextContent(/^A$/);
+    expect(avatar.querySelector("img")).toHaveAttribute("src", "https://photos.test/ada.jpg");
   });
 });

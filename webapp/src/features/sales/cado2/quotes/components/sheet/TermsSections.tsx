@@ -19,7 +19,7 @@ import { Box, Chip, Link, Paper, Stack, Typography } from "@wso2/oxygen-ui";
 import { FileTextIcon, MapPinIcon, MessageSquareTextIcon } from "@wso2/oxygen-ui-icons-react";
 import type { ContactRole, QuoteSheet, SheetAddress, SheetContact } from "@features/sales/cado2/quotes/sheet/sheetModel";
 import SheetCard, { Fact, FactGrid } from "@features/sales/cado2/components/section-card/SectionCard";
-import { BILLING_LABEL } from "@features/sales/cado2/quotes/form/draftForm";
+import { BILLING_LABEL, paymentTermsLabel } from "@features/sales/cado2/quotes/form/draftForm";
 
 function TextBlock({ children }: { children: ReactNode }): JSX.Element {
   return (
@@ -41,8 +41,14 @@ export function TermsSection({ sheet, specialSlot }: { sheet: QuoteSheet; specia
         <Fact
           noteTarget="paymentTerms"
           label="Payment terms"
-          value={sheet.netTermsDays ? `Net ${sheet.netTermsDays}` : ""}
-          hint={sheet.netTermsDays ? `Due ${sheet.netTermsDays} days after the invoice` : undefined}
+          value={paymentTermsLabel(sheet.netTermsDays, sheet.paymentTermsSpecial)}
+          hint={
+            sheet.paymentTermsSpecial
+              ? "Written in the special terms"
+              : sheet.netTermsDays
+                ? `Due ${sheet.netTermsDays} days after the invoice`
+                : undefined
+          }
         />
         <Fact label="PO number" value={sheet.poNumber ?? "None"} />
       </FactGrid>

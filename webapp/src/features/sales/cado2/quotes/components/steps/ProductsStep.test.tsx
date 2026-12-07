@@ -35,7 +35,7 @@ const previousLines = {
   lines: [{ id: "00kA", productName: "API Manager", productCode: "P-APIM", quantity: "4", salesPrice: "9000", discount: "25", totalPrice: "27000.00",
     commissionPercent: null, serviceStartDate: "2026-01-01", serviceEndDate: "2026-12-31" }],
 };
-// D178: the renewal opportunity's own lines, sorted for import.
+// D178: the opportunity's own lines, sorted for import.
 const importProduct = (id: string, name: string, recurring: boolean, category: "SUBSCRIPTION" | "PROFESSIONAL_SERVICE") => ({
   id, name, productCode: `C-${id}`, description: null, family: null, unitOfMeasure: "Per core", classification: "PS",
   category, recurring, classificationProblem: null,
@@ -259,7 +259,7 @@ describe("ProductsStep (Products & Pricing)", () => {
   });
 
   // 2026-11-24: on a renewal, Import from opportunity stands out and the
-  // less used views sit under "More"; elsewhere the matrix stays a button.
+  // less used views sit under "More"; with one view, the matrix stays a button.
   it("groups the renewal's less used views under More", async () => {
     const user = userEvent.setup();
     const onOpenMatrix = vi.fn();
@@ -283,14 +283,21 @@ describe("ProductsStep (Products & Pricing)", () => {
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   });
 
-  // D178: a renewal opportunity's own products, imported into Year 1.
-  it("imports the renewal opportunity's products: ready ones as they are, others after a change", async () => {
+  // D178: an opportunity's own products, imported into Year 1 (any type, D185).
+  it("imports the opportunity's products: ready ones as they are, others after a change", async () => {
     const user = userEvent.setup();
     const renewal = { opportunityId: "006A", opportunityName: "Acme renewal", dealKind: "RENEWAL" as const };
     importData.value = fullImport;
-    const first = render(<Harness values={{ opportunityId: "006A", opportunityName: "Acme renewal" }} />);
-    expect(screen.queryByRole("button", { name: "Import from opportunity" })).toBeNull(); // a first sale
-    first.unmount();
+    const noOpportunity = render(<Harness />);
+    expect(screen.queryByRole("button", { name: "Import from opportunity" })).toBeNull(); // nothing to import from
+    noOpportunity.unmount();
+    // D185: any opportunity type, not only renewals.
+    for (const dealKind of ["FIRST_SALE", "EXPANSION"] as const) {
+      const other = render(<Harness values={{ opportunityId: "006A", opportunityName: "Acme 2027", dealKind }} />);
+      expect(screen.getByRole("button", { name: "Import from opportunity" })).toBeEnabled();
+      expect(screen.queryByRole("button", { name: "Previous year's products" })).toBeNull(); // renewals only (D159)
+      other.unmount();
+    }
 
     // Nothing on the opportunity: disabled, saying why.
     importData.value = { ...fullImport, lines: [] };

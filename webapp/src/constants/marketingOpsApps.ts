@@ -62,6 +62,7 @@ import {
   MegaphoneIcon,
   PaletteIcon,
   RefreshCwIcon,
+  SatelliteDishIcon,
   SettingsIcon,
   TicketIcon,
   WrenchIcon,
@@ -90,10 +91,87 @@ const MARKETING_CALENDAR_APP: MenuApp = {
   ],
 };
 
+// ISAC, hosted here rather than linked to. Kept outside the array for the same
+// reason as the Marketing Calendar: its eyebrow must be buildable while the
+// `isac` preview flag keeps it out of the rail. While the flag is off the rail
+// shows the outbound ISAC link instead (see perspectives.ts), never both.
+//
+// No `requires` on its items, deliberately. ISAC has no capability in Marketing
+// Ops' access map; its own backend decides admin or user (GET /users/me, read by
+// IsacShell). So in the rail an ISAC item is open to any authorized Marketing Ops
+// caller, like the Utilities, and IsacShell asks ISAC itself before a page loads.
+const ISAC_APP: MenuApp = {
+  key: "isac",
+  name: "ISAC",
+  icon: SatelliteDishIcon,
+  purpose:
+    "Intent signals and lead enrichment: Salesforce, Pardot, LinkedIn, G2 and Reo signals with Apollo, ZoomInfo and AI enrichment.",
+  // ISAC's screens are ported one at a time; they land under this group.
+  alwaysGroup: true,
+  items: [
+    {
+      id: "mops-isac-dashboard",
+      label: "Dashboard",
+      desc: "The marketing funnel, the accounts you follow, the hottest accounts and this week's signals.",
+      path: "/marketing-ops/isac/dashboard",
+    },
+    {
+      id: "mops-isac-ask",
+      label: "Ask AI",
+      desc: "Ask about accounts, people or intent in plain words; ISAC searches and shows the results.",
+      path: "/marketing-ops/isac/ask",
+    },
+    {
+      id: "mops-isac-companies",
+      label: "Companies",
+      desc: "Every company on the buying journey, scored for intent and awareness, with its signals and history.",
+      path: "/marketing-ops/isac/companies",
+    },
+    {
+      id: "mops-isac-leads",
+      label: "Leads",
+      desc: "Every lead with its funnel stage, region and enrichment state; filter, export and enrich them.",
+      path: "/marketing-ops/isac/leads",
+    },
+    {
+      id: "mops-isac-advanced-search",
+      label: "Advanced Search",
+      desc: "Find companies and people in ISAC's intent data or Apollo's live database, and add new ones to ISAC.",
+      path: "/marketing-ops/isac/advanced-search",
+    },
+    {
+      id: "mops-isac-reo-leads",
+      label: "Reo Leads",
+      desc: "Developer and buyer leads from Reo.dev, kept apart from your leads until you promote them.",
+      path: "/marketing-ops/isac/reo-leads",
+    },
+    {
+      id: "mops-isac-g2-intelligence",
+      label: "G2 Intelligence",
+      desc: "Companies evaluating competitors on G2, ranked by churn risk, and how they engage with WSO2 there.",
+      path: "/marketing-ops/isac/g2-intelligence",
+    },
+    {
+      id: "mops-isac-ingestion",
+      label: "Data Ingestion",
+      desc: "The daily sync, a sync of one source on demand, and CSV upload when a source's API is down.",
+      path: "/marketing-ops/isac/ingestion",
+    },
+    {
+      id: "mops-isac-signals",
+      label: "Signal Data",
+      desc: "The raw records from each source: Salesforce accounts, certifications, Pardot, LinkedIn and G2.",
+      path: "/marketing-ops/isac/signals",
+    },
+  ],
+};
+
 export const MARKETING_OPS_APPS: readonly MenuApp[] = [
   // First, above ISAC too in the rail (see perspectives.ts). Hidden until the
   // `marketingCalendar` preview flag is on.
   ...(isPreviewEnabled("marketingCalendar") ? [MARKETING_CALENDAR_APP] : []),
+  // Where the outbound ISAC link sits today, so turning the flag on doesn't move it.
+  ...(isPreviewEnabled("isac") ? [ISAC_APP] : []),
   {
     key: "email-workbench",
     name: "Email Workbench",
@@ -420,6 +498,25 @@ export const MARKETING_OPS_APPS: readonly MenuApp[] = [
         requires: ["admin"],
         path: "/marketing-ops/admin/events-notifications",
       },
+      // ISAC's admin tasks. ISAC also checks its own admin role before acting.
+      ...(isPreviewEnabled("isac")
+        ? [
+            {
+              id: "mops-admin-isac-data",
+              label: "ISAC Data Management",
+              desc: "ISAC's data maintenance: lead backfill, enrichment, the Salesforce sync and stage alerts.",
+              requires: ["admin" as const],
+              path: "/marketing-ops/admin/isac-data",
+            },
+            {
+              id: "mops-admin-isac-activity",
+              label: "ISAC Activity Log",
+              desc: "Who uses ISAC, for what and how much, with each person's actions.",
+              requires: ["admin" as const],
+              path: "/marketing-ops/admin/isac-activity",
+            },
+          ]
+        : []),
     ],
   },
 ];
@@ -441,6 +538,7 @@ export const MARKETING_OPS_EYEBROW = {
   events: eyebrowFor("events"),
   eventPlatform: eyebrowFor("event-platform"),
   marketingCalendar: { icon: MARKETING_CALENDAR_APP.icon, label: MARKETING_CALENDAR_APP.name },
+  isac: { icon: ISAC_APP.icon, label: ISAC_APP.name },
   crmUpload: eyebrowFor("crm-upload"),
   designStudio: eyebrowFor("design-studio"),
   utilities: eyebrowFor("utilities"),

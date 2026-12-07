@@ -30,6 +30,9 @@ import { commissionProblem, formYears, isPartnerLed, lastYearEndProblem, lineDat
 /** The to-do when the billing says "See Special Terms" and they are off (D86), as the backend words it. */
 export const SPECIAL_TERMS_BILLING = "Billing says See Special Terms: switch on special terms and describe the billing";
 
+/** The same for "See Special Terms" payment terms (D186), as the backend words it. */
+export const SPECIAL_TERMS_PAYMENT = "Payment terms say See Special Terms: switch on special terms and describe the payment terms";
+
 export interface StepCheck {
   /** The backend field it corresponds to, so the step can mark it. */
   readonly field: string;
@@ -128,6 +131,12 @@ export function stepChecks(
     v.billingFrequency !== "SPECIAL_TERMS" || v.specialTermsEnabled,
     "specialTerms.billing",
     SPECIAL_TERMS_BILLING,
+  );
+  need(
+    legalStep,
+    v.netTermsDays !== "SPECIAL_TERMS" || v.specialTermsEnabled,
+    "specialTerms.payment",
+    SPECIAL_TERMS_PAYMENT,
   );
   need(legalStep, !v.specialTermsEnabled || !isEmptyLegalText(v.specialTerms), "specialTerms.text", "Write the special terms, or switch them off");
   if (v.dealType === "PARTNER") {

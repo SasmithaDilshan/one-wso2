@@ -29,16 +29,20 @@ import ErrorNotice from "@components/error-notice/ErrorNotice";
 import type { FormDefinition } from "../api/leadership360Types";
 import type { Review360Response, Review360Responses } from "../api/review360Types";
 import { useReviewResponses } from "../api/useReview360";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { MIN_360_RESPONSES } from "../api/review360Types";
 import { hasEndedEverywhere } from "../util/parDeadline";
 import { formatIndex, indexComparison, ratedQuestions, ratingLabels, textQuestions } from "../util/review360Form";
 import Par360SummaryView from "./Par360SummaryView";
+import ParPersonAvatar from "./ParPersonAvatar";
 
 // Once the 360° deadline has ended everywhere, no more feedback can come in, so fewer than 3 is final.
 const tooFewAtDeadline = `Fewer than ${MIN_360_RESPONSES} people submitted by the 360° deadline, so there's no 360° feedback this cycle.`;
+const noIndexAtDeadline = `Fewer than ${MIN_360_RESPONSES} people submitted by the 360° deadline, so there's no 360° index this cycle.`;
 
 // The lead's 360° evidence for one employee in a PAR 2.0 cycle: the summary
 // with the team average for context, then every response with its reviewer.
+// The responses show from the first; the summary only from 3.
 export default function ParLead360Evidence({
   parCycleId,
   employeeEmail,
@@ -53,6 +57,7 @@ export default function ParLead360Evidence({
   framed?: boolean;
 }) {
   const responses = useReviewResponses(parCycleId, employeeEmail);
+  const thumbnailOf = useEmployeeThumbnails();
   if (responses.isLoading) return <Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />;
   if (responses.isError) {
     return (
@@ -70,16 +75,16 @@ export default function ParLead360Evidence({
         {framed && <Typography sx={{ fontWeight: 600, mb: 1.5 }}>PAR 360° results</Typography>}
         {data.responseCount < MIN_360_RESPONSES && hasEndedEverywhere(threeSixtyDeadline) ? (
           <Typography variant="body2" color="text.secondary">
-            {tooFewAtDeadline}
+            {data.responseCount === 0 ? tooFewAtDeadline : noIndexAtDeadline}
           </Typography>
         ) : data.responseCount === 0 ? (
           <Typography variant="body2" color="text.secondary">
             No one has submitted yet.
           </Typography>
         ) : data.responseCount < MIN_360_RESPONSES ? (
-          // Nothing of the feedback until enough responses: not the responses, the index or the averages.
+          // No index or averages until enough responses; the responses themselves show below.
           <Typography variant="body2" color="text.secondary">
-            The 360° feedback shows after {MIN_360_RESPONSES} or more submissions.
+            The 360° index shows after {MIN_360_RESPONSES} or more submissions.
           </Typography>
         ) : (
           <>
@@ -94,11 +99,16 @@ export default function ParLead360Evidence({
           </>
         )}
       </Box>
-      {data.responseCount >= MIN_360_RESPONSES && data.responses.length > 0 && (
+      {data.responses.length > 0 && (
         <Box>
           <Typography sx={{ fontWeight: 600, mb: 1 }}>Responses</Typography>
           {data.responses.map((r) => (
-            <ResponseAccordion key={r.reviewerEmail} response={r} definition={definition} />
+            <ResponseAccordion
+              key={r.reviewerEmail}
+              response={r}
+              definition={definition}
+              thumbnail={thumbnailOf(r.reviewerEmail)}
+            />
           ))}
         </Box>
       )}
@@ -161,16 +171,28 @@ export function ParLead360Guidance({
   return <Par360GuidanceText data={responses.data} />;
 }
 
-function ResponseAccordion({ response, definition }: { response: Review360Response; definition: FormDefinition }) {
+function ResponseAccordion({
+  response,
+  definition,
+  thumbnail,
+}: {
+  response: Review360Response;
+  definition: FormDefinition;
+  thumbnail?: string;
+}) {
+  const name = response.reviewerName ?? response.reviewerEmail;
   const ratings = ratedQuestions(definition).map((q) => response.answers[q.id]).filter((v): v is number => typeof v === "number");
   const average = ratings.length ? ratings.reduce((a, b) => a + b, 0) / ratings.length : undefined;
   return (
     <Accordion disableGutters variant="outlined" sx={{ "&:before": { display: "none" }, mb: 1 }}>
       <AccordionSummary expandIcon={<ChevronDownIcon size={16} />}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flex: 1, minWidth: 0, pr: 1 }}>
+          <ParPersonAvatar src={thumbnail} sx={{ width: 32, height: 32, fontSize: 14 }}>
+            {name.charAt(0).toUpperCase()}
+          </ParPersonAvatar>
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
-              {response.reviewerName ?? response.reviewerEmail}
+              {name}
             </Typography>
             <Typography variant="caption" color="text.secondary" noWrap component="div">
               {response.reviewerEmail}

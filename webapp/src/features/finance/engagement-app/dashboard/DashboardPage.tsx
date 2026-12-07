@@ -28,6 +28,7 @@ import {
 } from "../api/useEngagementApi";
 import type { Dashboard } from "../api/engagementTypes";
 import EaPage from "../components/EaPage";
+import BudgetApprovalNotice from "../budgets/BudgetApprovalNotice";
 import { DelayedSkeleton } from "../components/EaSkeletons";
 import { Empty, Failed } from "../components/ListCard";
 import { fmtDate } from "../model/format";
@@ -193,6 +194,7 @@ export default function DashboardPage(): JSX.Element {
         ) : undefined
       }
     >
+      <BudgetApprovalNotice />
       {catalogue.isError ? <Failed what="the latest dashboard" error={catalogue.error} onRetry={() => void catalogue.refetch()} retrying={catalogue.isFetching} /> : null}
       {shownDefs.length ? (
         <WidgetGrid

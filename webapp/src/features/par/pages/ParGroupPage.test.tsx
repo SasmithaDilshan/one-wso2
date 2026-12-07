@@ -32,7 +32,7 @@ vi.mock("../api/useParData", () => ({
 }));
 vi.mock("../api/useReview360", () => ({ useParShowsPar2: () => par2 }));
 
-const { ParRequiresLeadRoute, ParRequiresPar2CycleRoute } = await import("./ParGroupPage");
+const { ParOpensPar2PageRoute, ParRequiresLeadRoute, ParRequiresPar2CycleRoute } = await import("./ParGroupPage");
 
 const SELF_REVIEW = "/me/performance/cycle/self-review";
 
@@ -115,5 +115,37 @@ describe("ParRequiresLeadRoute", () => {
     unmount();
     showLeadOnly("/me/performance/give-feedback");
     expect(screen.getByTestId("where")).toHaveTextContent("/me/performance/give-feedback");
+  });
+});
+
+describe("ParOpensPar2PageRoute", () => {
+  const showOld = () =>
+    render(
+      <MemoryRouter initialEntries={["/me/performance/provide-360"]}>
+        <Where />
+        <Routes>
+          <Route path="/me/performance/give-feedback" element={<div>Provide Feedback</div>} />
+          <Route
+            path="/me/performance/provide-360"
+            element={
+              <ParOpensPar2PageRoute to="/me/performance/give-feedback">
+                <div>Provide 360° Feedback (PAR 1.0)</div>
+              </ParOpensPar2PageRoute>
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+  it("opens the PAR 2.0 page from a PAR 1.0 address in a PAR 2.0 cycle", () => {
+    showOld();
+    expect(screen.getByTestId("where")).toHaveTextContent("/me/performance/give-feedback");
+    expect(screen.queryByText("Provide 360° Feedback (PAR 1.0)")).not.toBeInTheDocument();
+  });
+
+  it("keeps the PAR 1.0 page in a PAR 1.0 cycle", () => {
+    par2 = { ...par2, showsPar2: false };
+    showOld();
+    expect(screen.getByText("Provide 360° Feedback (PAR 1.0)")).toBeInTheDocument();
   });
 });

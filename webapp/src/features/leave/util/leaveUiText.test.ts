@@ -15,7 +15,14 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import { DAY_PORTION_LABEL, GENERIC_LABEL, LEAVE_TOOLTIP, SnackMessage, leaveTypeLabel } from "./leaveUiText";
+import {
+  DAY_PORTION_LABEL,
+  GENERIC_LABEL,
+  LEAVE_TOOLTIP,
+  SUBMIT_CONFIRMATION,
+  SnackMessage,
+  leaveTypeLabel,
+} from "./leaveUiText";
 
 // Each location names some leave types its own way, so one name for all would be wrong for most locations.
 describe("leaveTypeLabel", () => {
@@ -50,6 +57,20 @@ describe("leaveTypeLabel", () => {
     }
   });
 
+  it("names the UK types, keeping casual as Casual/Annual", () => {
+    expect(leaveTypeLabel("UK", "casual")).toBe("Casual/Annual");
+    expect(leaveTypeLabel("UK", "adoption")).toBe("Adoption");
+    expect(leaveTypeLabel("UK", "shared_parental")).toBe("Shared Parental");
+    expect(leaveTypeLabel("UK", "parental_bereavement")).toBe("Parental Bereavement");
+    expect(leaveTypeLabel("UK", "maternity")).toBe("Maternity");
+    expect(leaveTypeLabel("UK", "paternity")).toBe("Paternity");
+    expect(leaveTypeLabel("UK", "lieu")).toBe("Lieu");
+  });
+
+  it("labels the UK types for a UK sub-location too", () => {
+    expect(leaveTypeLabel("UK - TL", "adoption")).toBe("Adoption");
+  });
+
   it("falls back to Sri Lanka for an unknown or missing location", () => {
     expect(leaveTypeLabel("Atlantis", "casual")).toBe("Casual/Annual");
     expect(leaveTypeLabel(null, "casual")).toBe("Casual/Annual");
@@ -68,6 +89,12 @@ describe("GENERIC_LABEL", () => {
     for (const [type, label] of Object.entries(GENERIC_LABEL)) {
       expect(label, type).toBeTruthy();
     }
+  });
+
+  it("labels the UK-only types for report rows and history cards", () => {
+    expect(GENERIC_LABEL.adoption).toBe("Adoption");
+    expect(GENERIC_LABEL.shared_parental).toBe("Shared Parental");
+    expect(GENERIC_LABEL.parental_bereavement).toBe("Parental Bereavement");
   });
 
   it("labels annual leave Casual/Annual, the same as casual leave", () => {
@@ -95,5 +122,25 @@ describe("the rest of the leave text", () => {
     expect(SnackMessage.error.submitLeaveMessage).toBe("Failed to submit leave request");
     // Unlike the Apply form's own SUBMIT_SUCCESS, the shared message has no exclamation mark.
     expect(SnackMessage.success.submitLeaveMessage).not.toMatch(/!$/);
+  });
+});
+
+describe("SUBMIT_CONFIRMATION.body", () => {
+  const body = (leaveLabel: string) =>
+    SUBMIT_CONFIRMATION.body({ leaveLabel, workingDays: 2, dateRange: "1 Dec - 2 Dec", portionLabel: "Full day" });
+
+  it("uses an before a label that starts with a vowel", () => {
+    expect(body("Adoption")).toBe("This will submit an Adoption request for 2 working days (1 Dec - 2 Dec, Full day).");
+    expect(body("Annual Leave")).toMatch(/^This will submit an Annual Leave request/);
+  });
+
+  it("goes by the sound of an abbreviation's first letter", () => {
+    expect(body("RTT")).toMatch(/^This will submit an RTT request/);
+    expect(body("Congés Payés")).toMatch(/^This will submit a Congés Payés request/);
+  });
+
+  it("uses a before any other label", () => {
+    expect(body("Casual/Annual")).toMatch(/^This will submit a Casual\/Annual request/);
+    expect(body("Parental Bereavement")).toMatch(/^This will submit a Parental Bereavement request/);
   });
 });

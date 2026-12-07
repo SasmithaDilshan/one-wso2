@@ -66,6 +66,7 @@ const MESSAGES: Record<string, string> = {
   INVALID_LEDGER_REFERENCE: "That activity can't be found. Reload and try again.",
   INVALID_POINTS: "Check the points and try again.",
   RULE_VERSION_EXISTS: "Someone has just changed this value. Reload and try again.",
+  INVALID_MONTH: "Pick a month that has ended, from October 2026 on.",
 };
 
 /** What `SELF_REVIEW` means on Points & corrections, where the refused change is to the caller's own points. */

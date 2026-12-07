@@ -30,8 +30,8 @@
 // round trip in front of every keystroke bought nothing and cost the feel of the screen.
 
 import {
-  COMPUTED_FIELDS, OPT_IN_IMPORTABLE, OPT_IN_STATUS_VALUES, SPECIAL,
-  defsOf, labelOf, scoreOf, slug,
+  COMPUTED_FIELDS, MULTI_SEPARATOR, OPT_IN_IMPORTABLE, OPT_IN_STATUS_VALUES, SPECIAL,
+  defsOf, labelOf, scoreOf, slug, splitMulti,
   type EventsConfig, type Field, type Tab,
 } from './schema'
 import { baseColumns } from './columns'
@@ -141,9 +141,77 @@ export function optInMethod(event: EventContext): string {
   return year ? `${name}, ${year}` : name
 }
 
-/** Recompute the fields MOP owns. Returns a new row; the caller decides whether to keep
- *  it. Applied on load and after any change to the event, so a corrected date flows
- *  through every row without a re-upload. */
+/** The values in a multi-select cell. ";", ",", "|" always separate. A space or "/"
+ *  separates too, but only inside a part that isn't itself a value and has at least one
+ *  value in it: "APIM IAM" and "APIM/IAM" are two values, while a list value with a space
+ *  or slash ("Open Banking", "AI/ML") stays whole, and "API Management" stays one unknown
+ *  value rather than two. */
+function multiValues(value: string, known: (v: string) => boolean): string[] {
+  return splitMulti(value).flatMap(part => {
+    if (known(part)) return [part]
+    const words = part.split(/[\s/]+/).filter(Boolean)
+    return words.some(known) ? words : [part]
+  })
+}
+
+/** The list's spelling of a value that differs from it only in capitals, if exactly one. */
+function caseMatch(value: string, allowed: readonly string[]): string | undefined {
+  const matches = allowed.filter(a => a.toLowerCase() === value.toLowerCase())
+  return matches.length === 1 ? matches[0] : undefined
+}
+
+/** The values in a multi-select cell as validation reads them (multiValues), and which
+ *  of them aren't on the list in any spelling. */
+export function multiParts(value: string, allowed: readonly string[]): { parts: string[]; unknown: string[] } {
+  const known = (v: string) => lookup(v, allowed) !== undefined
+  const parts = multiValues(value, known)
+  return { parts, unknown: parts.filter(p => !known(p)) }
+}
+
+/** List values a value not on the list probably means, for the uploader to confirm —
+ *  never applied without them. Empty when there is no fair guess.
+ *
+ *  - An abbreviation: "API Management" → APIM (a word in capitals is kept whole, others
+ *    give their first letter), "Identity and Access Management" → IAM, "Open Banking" → OB.
+ *  - Otherwise a word of it that is a list value ("Cloud Native" → Cloud), or a list
+ *    value it starts with or that starts with it ("Integrations" → Integration,
+ *    "Health" → Healthcare). */
+export function guessValues(value: string, allowed: readonly string[]): string[] {
+  const words = value.split(/[\s\-&+]+/).filter(w => w && !STOP_WORDS.has(w.toLowerCase()))
+  if (!words.length) return []
+  const short = words.map(w => (/^[A-Z0-9]{2,}$/.test(w) ? w : w[0])).join('').toLowerCase()
+  const abbreviation = allowed.find(a => a.toLowerCase() === short)
+  if (abbreviation && words.length > 1) return [abbreviation]
+
+  const v = value.trim().toLowerCase()
+  const lower = words.map(w => w.toLowerCase())
+  return allowed.filter(a => {
+    const l = a.toLowerCase()
+    return lower.includes(l) || (Math.min(l.length, v.length) >= 4 && (v.startsWith(l) || l.startsWith(v)))
+  })
+}
+
+const STOP_WORDS = new Set(['and', 'of', 'the', 'for', 'in', 'to'])
+
+/** A multi-select cell whose values are all on the list, written only some other way:
+ *  joined with ",", "|", "/" or a space, spaced, a value twice, or in other capitals —
+ *  "APIM, IAM", "apim/iam", "APIM IAM": Salesforce's form of it, "APIM;IAM". No value
+ *  changes meaning, so nobody is asked to accept it. undefined when the cell is already
+ *  so, or when a value isn't on the list ("Blockchain", "API Management") — that is a
+ *  real question, and validation asks it. A value that matches two list entries in
+ *  different capitals is left to ask. */
+export function tidyMulti(value: string, allowed: readonly string[]): string | undefined {
+  const values = multiValues(value, v => caseMatch(v, allowed) !== undefined)
+  if (!values.length) return undefined
+  const canonical = values.map(v => caseMatch(v, allowed))
+  if (canonical.some(c => c === undefined)) return undefined
+  const tidy = [...new Set(canonical)].join(MULTI_SEPARATOR)
+  return tidy !== value ? tidy : undefined
+}
+
+/** Recompute the fields MOP owns, and tidy multi-select cells (tidyMulti). Returns a new
+ *  row; the caller decides whether to keep it. Applied on load and after any change to
+ *  the event, so a corrected date flows through every row without a re-upload. */
 export function derive(row: Row, tab: Tab, event: EventContext, config: EventsConfig): Row {
   const next = { ...row }
   next.score = String(scoreOf(config, tab))
@@ -154,6 +222,12 @@ export function derive(row: Row, tab: Tab, event: EventContext, config: EventsCo
   // is a flat file with nowhere else to carry it. Always set, even to '', so a URL that
   // was cleared does not leave the old ID behind.
   next.campaign_id = campaignIdFrom(event.campaignUrl)
+  for (const def of defsOf(config, tab)) {
+    if (def.computed || def.data_type !== 'multipicklist') continue
+    const f = slug(def.field_name)
+    const tidy = tidyMulti(next[f] ?? '', def.picklist)
+    if (tidy !== undefined) next[f] = tidy
+  }
   return next
 }
 
@@ -197,6 +271,26 @@ export function validateRow(row: Row, tab: Tab, ref: Reference, config: EventsCo
       continue
     }
 
+    if (def.data_type === 'multipicklist' && def.picklist.length) {
+      // Several values in one cell, as Salesforce stores them: each must be allowed, and
+      // they are written its way — the canonical spellings, once each, joined with ";".
+      const { parts, unknown } = multiParts(value, def.picklist)
+      if (unknown.length) {
+        issue({ field: f, code: 'not_in_picklist', bucket: 'fixable', value,
+                options: def.picklist,
+                message: `${unknown.map(u => `“${u}”`).join(', ')} ${unknown.length === 1 ? 'isn’t one of' : 'aren’t among'} `
+                  + `the allowed values for ${def.field_name}.` })
+        continue
+      }
+      const canonical = [...new Set(parts.map(p => lookup(p, def.picklist)!))].join(MULTI_SEPARATOR)
+      if (canonical !== value) {
+        issue({ field: f, code: 'not_in_picklist', bucket: 'fixable', value,
+                suggestion: canonical, source: 'reference', options: def.picklist,
+                message: `Salesforce writes several ${def.field_name} values as “${canonical}”.` })
+      }
+      continue
+    }
+
     if (def.data_type === 'picklist' && def.picklist.length) {
       // Consent is not a formatting problem — handled below, never auto-corrected.
       if (f === SPECIAL.optInStatus) continue
@@ -216,9 +310,30 @@ export function validateRow(row: Row, tab: Tab, ref: Reference, config: EventsCo
       // cannot be saved through Settings, so this only guards data already stored.
       if (re && !re.test(value)) {
         // Never repaired: the pattern says what is acceptable, not what was meant.
+        // A column that holds an email address says so in plain words; any other names
+        // the column, since "isn't a valid assign to user" reads as nonsense. Told by what
+        // the pattern accepts, not by its text: a social handle's pattern has "@" in it
+        // too, but doesn't accept an address.
+        const holdsEmail = f === SPECIAL.email || re.test('someone@example.com')
         issue({ field: f, code: 'pattern_mismatch', bucket: 'needs_you', value,
-                message: `“${value}” isn’t a valid ${def.field_name.toLowerCase()}.` })
+                message: holdsEmail
+                  ? `“${value}” isn’t a valid email address.`
+                  : `“${value}” isn’t in the format ${def.field_name} needs.` })
       }
+    }
+  }
+
+  // --- email, beyond the configured pattern --------------------------------------------
+  //
+  // The pattern an admin configures is deliberately loose, and two real-world forms pass
+  // it: a trailing dot ("a@b.com.") and a pasted "mailto:" link. Both bounce. This is the
+  // same check the server makes at submit — keep the two in step, or the server refuses
+  // lists the grid calls clean.
+  if (has(SPECIAL.email)) {
+    const email = get(row, SPECIAL.email)
+    if (email && !EMAIL_RE.test(email) && !out.some(i => i.field === SPECIAL.email)) {
+      issue({ field: SPECIAL.email, code: 'pattern_mismatch', bucket: 'needs_you', value: email,
+              message: `“${email}” isn’t a valid email address.` })
     }
   }
 
@@ -263,7 +378,7 @@ export function validateRow(row: Row, tab: Tab, ref: Reference, config: EventsCo
         // are exactly what the model is for; leave the suggestion empty.
         issue({ field: SPECIAL.state, code: 'unknown_state', bucket: 'fixable', value: state,
                 options: allowed, context: `country is ${canonicalCountry}`,
-                message: `“${state}” isn’t a state we recognise for ${canonicalCountry}.` })
+                message: `“${state}” isn’t one of Salesforce’s states for ${canonicalCountry}.` })
       } else if (canonicalState !== state) {
         issue({ field: SPECIAL.state, code: 'unknown_state', bucket: 'fixable', value: state,
                 suggestion: canonicalState, source: 'reference', options: allowed,
@@ -312,7 +427,30 @@ export function validateRow(row: Row, tab: Tab, ref: Reference, config: EventsCo
   return out
 }
 
+/** A usable email address: no spaces, quotes, brackets, colons or commas anywhere, and a
+ *  domain of dot-separated parts with nothing empty — so no trailing dot and no
+ *  "mailto:". The same pattern the server checks at submit; keep the two in step. */
+export const EMAIL_RE = /^[^@\s:<>,;"()[\]]+@[^@\s.,;:<>"()[\]]+(\.[^@\s.,;:<>"()[\]]+)+$/
+
 export function validateRows(rows: Row[], tab: Tab, ref: Reference,
                              config: EventsConfig): Issue[][] {
-  return rows.map(r => validateRow(r, tab, ref, config))
+  const issues = rows.map(r => validateRow(r, tab, ref, config))
+
+  // The same person twice in one member status is the same prospect imported twice —
+  // a cross-row rule, so it lives here rather than in validateRow. Said in the grid, so
+  // it is fixed alongside everything else instead of surfacing only at Review. The server
+  // refuses the same thing at review; both ignore case and surrounding spaces.
+  const first = new Map<string, number>()
+  rows.forEach((r, i) => {
+    const email = get(r, SPECIAL.email).toLowerCase()
+    if (!email) return
+    const seen = first.get(email)
+    if (seen === undefined) {
+      first.set(email, i)
+    } else {
+      issues[i].push({ field: SPECIAL.email, code: 'duplicate', bucket: 'needs_you', value: get(r, SPECIAL.email),
+                       message: `Same email as row ${seen + 1}.` })
+    }
+  })
+  return issues
 }

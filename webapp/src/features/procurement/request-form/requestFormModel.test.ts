@@ -42,6 +42,7 @@ const me: ProcurementMe = {
   roles: [],
   teamLead: lead,
   approvalExempt: false,
+  isApprover: false,
 };
 const noManager: ProcurementMe = { ...me, teamLead: null };
 
@@ -342,10 +343,11 @@ describe("a Marketing & Events request", () => {
     expect(fields(STEP_BUDGET, completeEvent(), me)).toEqual([]);
   });
 
-  it("needs the budget details but no budget approver, and sends none", () => {
+  it("needs the budget details, takes a budget approver but does not need one, and sends the one chosen", () => {
     expect(fields(STEP_BUDGET, { ...completeEvent(), budget: emptyDraft().budget }, me)).toContain("budgetCategory");
     expect(fields(STEP_BUDGET, { ...completeEvent(), budgetApproverId: "" }, me)).toEqual([]);
-    expect(draftToInput(completeEvent()).budgetApproverId).toBe("");
+    expect(draftToInput({ ...completeEvent(), budgetApproverId: "" }).budgetApproverId).toBe("");
+    expect(draftToInput({ ...completeEvent(), budgetApproverId: "10" }).budgetApproverId).toBe("10");
   });
 
   it("does not ask a shortlisted event for its earlier attendance, even an industry sponsorship", () => {
@@ -359,7 +361,7 @@ describe("a Marketing & Events request", () => {
     const draft = completeEvent();
     const costs = { ...emptyEvent().costs };
     const withEvent = (patch: Partial<typeof draft.event>): RequestDraft => ({ ...draft, event: { ...draft.event, costs, ...patch } });
-    expect(missing(withEvent({ otherCosts: [{ description: "Stickers", amount: "100" }, { description: "Lanyards", amount: "50" }], partnerInvestmentPercent: "20", newPipeline: "599" }))).toContain(
+    expect(missing(withEvent({ otherCosts: [{ description: "Stickers", amount: "100" }, { description: "Lanyards", amount: "50" }], partnerInvestmentPercent: "20", newPipeline: "479" }))).toContain(
       "newPipeline",
     );
     expect(missing(withEvent({ otherCosts: [{ description: " ", amount: "100" }] }))).toContain("otherCost.0.description");
@@ -392,10 +394,18 @@ describe("a Marketing & Events request", () => {
     expect(missing({ ...draft, event: { ...draft.event, roiCalculatorUrl: "ftp://example.com/roi" } })).toContain("roiCalculatorUrl");
   });
 
-  it("needs new pipeline of at least four times the total investment", () => {
+  it("needs new pipeline of at least four times the investment when the partner pays nothing", () => {
     const draft = completeEvent();
-    expect(messageOf({ ...draft, event: { ...draft.event, newPipeline: "242001" } }, "newPipeline")).toBe("Must be at least 4x the total investment");
+    expect(messageOf({ ...draft, event: { ...draft.event, newPipeline: "242001" } }, "newPipeline")).toBe("Must be at least 4x WSO2's share of the investment");
     expect(missing({ ...draft, event: { ...draft.event, newPipeline: "242002" } })).toEqual([]);
+  });
+
+  it("needs new pipeline of at least four times the share of the investment that WSO2 pays", () => {
+    const draft = completeEvent();
+    const shared = { ...draft.event, partnerInvestmentPercent: "20" };
+    expect(messageOf({ ...draft, event: { ...shared, newPipeline: "193601" } }, "newPipeline")).toBe("Must be at least 4x WSO2's share of the investment");
+    expect(missing({ ...draft, event: { ...shared, newPipeline: "193602" } })).toEqual([]);
+    expect(missing({ ...draft, event: { ...draft.event, partnerInvestmentPercent: "100", newPipeline: "1" } })).toEqual([]);
   });
 
   it("refuses event links that contain a space", () => {

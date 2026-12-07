@@ -71,7 +71,7 @@ describe("manual counterparty", () => {
   });
 
   it("maps its country code to the right WSO2 entity", () => {
-    expect(entityForCountry(complete.countryCode)).toBe("WSO2 Lanka (Pvt) Ltd — LK");
+    expect(entityForCountry(complete.countryCode)).toBe("Choreo Labs Lanka (Pvt) Ltd — LK");
     expect(entityForCountry("FR")).toBe("");
   });
 });
@@ -90,7 +90,9 @@ describe("ndaFileNamePart", () => {
 
 describe("entityForCountry", () => {
   it("maps a billing country to its WSO2 entity, by name or ISO code, ignoring case", () => {
-    expect(entityForCountry("Sri Lanka")).toBe("WSO2 Lanka (Pvt) Ltd — LK");
+    expect(entityForCountry("Sri Lanka")).toBe("Choreo Labs Lanka (Pvt) Ltd — LK");
+    expect(entityForCountry("ES")).toBe("Choreo Labs Spain SL — ES");
+    expect(entityForCountry("spain")).toBe("Choreo Labs Spain SL — ES");
     expect(entityForCountry("united states")).toBe("Choreo Labs LLC — US");
     expect(entityForCountry(" GB ")).toBe("Choreo Labs (UK) Ltd — UK");
     expect(entityForCountry("Singapore")).toBe("Choreo Labs SG Pte Ltd — SG");
@@ -117,20 +119,23 @@ describe("entityForCountry", () => {
 });
 
 describe("NDA_ENTITY_CONFIGS", () => {
-  // Legal confirmed the Brazilian company is now an LTDA (it was an EIRELI);
-  // the name appears in the opening paragraph and under WSO2's signature.
-  it("names WSO2 Brasil as an LTDA in the NDA", () => {
-    const brasil = NDA_ENTITY_CONFIGS["WSO2 Brasil \u2014 BR"];
-    expect(brasil.entityFull).toBe("WSO2 BRASIL TECNOLOGIA E SOFTWARE LTDA");
-    expect(brasil.signatureLabel).toBe("WSO2 BRASIL TECNOLOGIA E SOFTWARE LTDA");
+  // Legal confirmed the Brazilian company is an LTDA (it was an EIRELI), now
+  // Choreo Labs; the name appears in the opening paragraph and under the signature.
+  it("names Choreo Labs Brasil as an LTDA in the NDA", () => {
+    const brasil = NDA_ENTITY_CONFIGS["Choreo Labs Brasil \u2014 BR"];
+    expect(brasil.entityFull).toBe("CHOREO LABS BRASIL TECNOLOGIA E SOFTWARE LTDA");
+    expect(brasil.signatureLabel).toBe("CHOREO LABS BRASIL TECNOLOGIA E SOFTWARE LTDA");
   });
 
-  // The UK, Singapore and South Africa companies are now Choreo Labs: the name
-  // appears in the dropdown, the opening paragraph and under the signature.
+  // The UK, Singapore, South Africa, Brazil, Sri Lanka and Spain companies are now
+  // Choreo Labs: the name appears in the dropdown, the opening paragraph and under the signature.
   it.each([
     ["Choreo Labs (UK) Ltd \u2014 UK", "Choreo Labs (UK) Ltd.", "English law"],
     ["Choreo Labs SG Pte Ltd \u2014 SG", "Choreo Labs SG Pte Ltd", "laws of Singapore"],
     ["Choreo Labs South Africa Pty Ltd \u2014 ZA", "Choreo Labs South Africa Pty Limited", "Republic of South Africa"],
+    ["Choreo Labs Brasil \u2014 BR", "CHOREO LABS BRASIL TECNOLOGIA E SOFTWARE LTDA", "laws of Brazil"],
+    ["Choreo Labs Lanka (Pvt) Ltd \u2014 LK", "Choreo Labs Lanka (Private) Limited", "laws of Sri Lanka"],
+    ["Choreo Labs Spain SL \u2014 ES", "Choreo Labs Spain SL", "laws of Spain"],
   ])("names %s as Choreo Labs in the NDA", (key, name, law) => {
     const cfg = NDA_ENTITY_CONFIGS[key];
     expect(cfg, key).toBeDefined();
@@ -139,8 +144,11 @@ describe("NDA_ENTITY_CONFIGS", () => {
     expect(cfg.governingLaw).toContain(law);
   });
 
-  it("no longer offers the old WSO2 names for the UK, Singapore and South Africa", () => {
+  it("no longer offers the old WSO2 names for the UK, Singapore, South Africa, Brazil, Sri Lanka and Spain", () => {
     const keys = Object.keys(NDA_ENTITY_CONFIGS);
+    expect(keys).not.toContain("WSO2 Brasil \u2014 BR");
+    expect(keys).not.toContain("WSO2 Lanka (Pvt) Ltd \u2014 LK");
+    expect(keys).not.toContain("WSO2 Spain SL \u2014 ES");
     expect(keys).not.toContain("WSO2 (UK) Ltd \u2014 UK");
     expect(keys).not.toContain("WSO2 SG Pte Ltd \u2014 SG");
     expect(keys).not.toContain("WSO2 South Africa Pty Ltd \u2014 ZA");

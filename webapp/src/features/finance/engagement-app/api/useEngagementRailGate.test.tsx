@@ -133,3 +133,25 @@ describe("the engagement adapter", () => {
     expect(claimsForPerspective("finance")).not.toContain("engagement");
   });
 });
+
+describe("the Travel Budgets row", () => {
+  const withBudgets = (b?: { enabled: boolean; enforcing: boolean }) => {
+    state.info.data = { ...user([], [35]), budgets: b } as never;
+  };
+
+  it("shows to the Travel Team and Finance before go-live and from go-live", () => {
+    for (const b of [{ enabled: true, enforcing: false }, { enabled: true, enforcing: true }]) {
+      withBudgets(b);
+      const { result } = renderHook(() => useEngagementRailGate(true));
+      expect(visible(result.current)).toContain(ENGAGEMENT_ITEM.budgets);
+      expect(result.current.canSee(ENGAGEMENT_GROUP_ID)).toBe(true);
+    }
+  });
+
+  it("is hidden for everyone when the server sends no budgets, and its group goes with it", () => {
+    withBudgets(undefined);
+    const { result } = renderHook(() => useEngagementRailGate(true));
+    expect(visible(result.current)).not.toContain(ENGAGEMENT_ITEM.budgets);
+    expect(result.current.canSee(ENGAGEMENT_GROUP_ID)).toBe(false);
+  });
+});

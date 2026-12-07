@@ -14,13 +14,12 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useState } from "react";
+import { useSearchParams } from "react-router";
 import { Box } from "@wso2/oxygen-ui";
 import PeopleOpsShell from "../components/PeopleOpsShell";
 import OrgEntityTab from "../masterdata/OrgEntityTab";
 import HierarchyTab from "../masterdata/HierarchyTab";
 import { ORG_ENTITY_CONFIG, ORG_ENTITY_KINDS } from "../api/useOrgChartEntities";
-import { MASTER_DATA_EYEBROW } from "../reports/reportRoutes";
 import type { OrgEntityKind } from "../api/peopleOpsTypes";
 
 // Master Data → Org Structure, ported from people-app's MasterDataView.
@@ -45,12 +44,31 @@ const TABS: { key: TabKey; label: string }[] = [
   })),
 ];
 
+// The tab lives in `?tab=`, with the People App's own values, so a link can
+// land on a tab — including a People App link redirected here. Anything
+// unknown opens the first tab, as there.
+const TAB_PARAM: Record<TabKey, string> = {
+  hierarchy: "org-structure",
+  businessUnit: "business-units",
+  team: "teams",
+  subTeam: "sub-teams",
+  unit: "units",
+};
+
+function tabFromParam(value: string | null): TabKey {
+  const found = (Object.keys(TAB_PARAM) as TabKey[]).find((key) => TAB_PARAM[key] === value);
+  return found ?? "hierarchy";
+}
+
 export default function OrgStructurePage() {
-  const [activeTab, setActiveTab] = useState<TabKey>("hierarchy");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = tabFromParam(searchParams.get("tab"));
+  // Replaced, not pushed: flicking between tabs shouldn't fill Back with them.
+  const setActiveTab = (key: TabKey) =>
+    setSearchParams({ tab: TAB_PARAM[key] }, { replace: true });
 
   return (
     <PeopleOpsShell
-      eyebrow={MASTER_DATA_EYEBROW}
       title="Org Structure"
       subtitle="The business units, teams, sub teams and units employees are assigned to. Changes here affect every filter and assignment list across the app."
     >

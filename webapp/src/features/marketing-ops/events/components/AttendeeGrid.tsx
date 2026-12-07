@@ -37,10 +37,20 @@ import {
   Tooltip,
 } from "@wso2/oxygen-ui";
 import { Check, ChevronDown, X } from "@wso2/oxygen-ui-icons-react";
-import { COMPUTED_FIELDS, defOf, labelOf, type EventsConfig, type Tab } from "../rules/schema";
+import {
+  COMPUTED_FIELDS,
+  defOf,
+  isMultiPicklist,
+  labelOf,
+  MULTI_SEPARATOR,
+  splitMulti,
+  type EventsConfig,
+  type Tab,
+} from "../rules/schema";
 import { columnsFor } from "../rules/columns";
 import type { GridRow } from "../rules/model";
 import type { Issue } from "../rules/validate";
+import { NOT_ENGLISH } from "../rules/titles";
 import { LEAVE_MS, tint, useToneColors, type ToneColors } from "./eventsStyles";
 
 // The attendee grid — a plain table, deliberately.
@@ -836,6 +846,7 @@ const GridRowView = memo(function GridRowView({
           isEditing={editingField === field}
           options={api.options(field, row)}
           clearable={isClearable(field, tab, config)}
+          multi={isMultiPicklist(config, tab, field)}
           tones={tones}
           onStartEdit={() => editable && !isComputed(field) && api.setEditing({ rowId: row.id, field })}
           onStopEdit={() => api.setEditing(null)}
@@ -862,6 +873,7 @@ function Cell({
   isEditing,
   options,
   clearable,
+  multi,
   tones,
   onStartEdit,
   onStopEdit,
@@ -879,6 +891,8 @@ function Cell({
   options?: string[];
   /** Whether the menu offers an empty choice — false on fields that must have a value. */
   clearable: boolean;
+  /** Several of the options at once (a multi-select pick list). */
+  multi: boolean;
   tones: ToneColors;
   onStartEdit: () => void;
   onStopEdit: () => void;
@@ -939,6 +953,7 @@ function Cell({
           value={value}
           options={options}
           clearable={clearable}
+          multi={multi}
           onCommit={onCommit}
           onDone={onStopEdit}
         />
@@ -1006,15 +1021,20 @@ function Editor({
   value,
   options,
   clearable,
+  multi,
   onCommit,
   onDone,
 }: {
   value: string;
   options?: string[];
   clearable: boolean;
+  multi: boolean;
   onCommit: (value: string) => void;
   onDone: () => void;
 }) {
+  if (multi && options?.length) {
+    return <MultiEditor value={value} options={options} onCommit={onCommit} onDone={onDone} />;
+  }
   if (options && options.length >= 1 && options.length <= LIST_AS_SELECT) {
     // Keep an off-list value selectable so the cell isn't blank while deciding.
     const items = options.includes(value) || !value ? options : [value, ...options];
@@ -1240,7 +1260,7 @@ function Diff({
           <Box sx={{ display: "flex", gap: 0.25, ml: "auto", pl: 0.5, flexShrink: 0 }}>
             <Box
               component="span"
-              title="Accept"
+              title={issue.code === NOT_ENGLISH ? "Use the English title" : "Accept"}
               onMouseDown={fire(() => onAccept(cell), busy)}
               sx={{
                 ...pill,
@@ -1251,14 +1271,18 @@ function Diff({
             >
               <Check size={10} />
             </Box>
-            <Box
-              component="span"
-              title="Reject"
-              onMouseDown={fire(() => onReject(cell), busy)}
-              sx={{ ...pill, color: "text.secondary", borderColor: "divider" }}
-            >
-              <X size={10} />
-            </Box>
+            {/* A job title not in English can't be turned down — it has to become English,
+                the suggestion or one typed into the cell (rules/titles.ts). */}
+            {issue.code !== NOT_ENGLISH && (
+              <Box
+                component="span"
+                title="Reject"
+                onMouseDown={fire(() => onReject(cell), busy)}
+                sx={{ ...pill, color: "text.secondary", borderColor: "divider" }}
+              >
+                <X size={10} />
+              </Box>
+            )}
           </Box>
         )}
       </Box>
@@ -1353,3 +1377,69 @@ const checkboxSx = {
   "& .MuiSvgIcon-root": { fontSize: 15 },
   color: "text.disabled",
 };
+
+// A multi-select pick list: tick as many as apply. The cell is written once, when the menu
+// closes — a commit per tick would be an undo step per tick. Values come out in the list's
+// own order, joined as Salesforce stores them ("APIM;IAM"). A value not on the list stays
+// shown, ticked, so it can be unticked rather than silently dropped.
+function MultiEditor({
+  value,
+  options,
+  onCommit,
+  onDone,
+}: {
+  value: string;
+  options: string[];
+  onCommit: (value: string) => void;
+  onDone: () => void;
+}) {
+  const [picked, setPicked] = useState<string[]>(() => splitMulti(value));
+  const offList = picked.filter((p) => !options.includes(p));
+  const items = [...offList, ...options];
+  return (
+    <MuiSelect
+      autoFocus
+      defaultOpen
+      multiple
+      value={picked}
+      variant="standard"
+      disableUnderline
+      onChange={(e) => {
+        const next = e.target.value;
+        setPicked(typeof next === "string" ? splitMulti(next) : next);
+      }}
+      onClose={() => {
+        // Compared as sets: opening and closing the menu writes the values in the list's
+        // order, which is no change to the cell and must not become an edit.
+        const before = new Set(splitMulti(value));
+        const same = picked.length === before.size && picked.every((p) => before.has(p));
+        if (!same) onCommit(items.filter((o) => picked.includes(o)).join(MULTI_SEPARATOR));
+        setTimeout(onDone, 0);
+      }}
+      renderValue={(v) => (v as string[]).join(MULTI_SEPARATOR)}
+      MenuProps={{ slotProps: { paper: { sx: menuPaper } } }}
+      inputProps={{ "aria-label": "Choose one or more" }}
+      sx={{
+        width: "100%",
+        height: "100%",
+        fontSize: CELL_FONT,
+        "& .MuiSelect-select": {
+          py: 0,
+          px: 1,
+          height: "100%",
+          minHeight: "unset",
+          display: "flex",
+          alignItems: "center",
+          fontSize: CELL_FONT,
+        },
+      }}
+    >
+      {items.map((o) => (
+        <MenuItem key={o} value={o} sx={{ fontSize: CELL_FONT, py: 0.25 }}>
+          <Checkbox size="small" checked={picked.includes(o)} sx={{ p: 0.5, mr: 0.75 }} />
+          {o}
+        </MenuItem>
+      ))}
+    </MuiSelect>
+  );
+}

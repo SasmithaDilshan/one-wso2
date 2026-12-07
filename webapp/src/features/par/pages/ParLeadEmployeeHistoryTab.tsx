@@ -14,12 +14,11 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   Accordion,
   AccordionDetails,
   AccordionSummary,
-  Avatar,
   Box,
   Button,
   Card,
@@ -35,7 +34,7 @@ import {
 import { ArrowLeftIcon, ChevronDownIcon, ChevronRightIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useMeProfile } from "@features/my/api/useMeProfile";
-import { useLeaveEmployees } from "@features/leave/api/useLeaveData";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { useParRating } from "../api/useParData";
 import { useParShowsPar2 } from "../api/useReview360";
 import {
@@ -60,6 +59,7 @@ import { ParCommentView, ParLead360SummaryView } from "../components/ParContent"
 import ParHistoryReviewSection from "../components/ParHistoryReviewSection";
 import ParLeadHistoryPar2Record from "../components/ParLeadHistoryPar2Record";
 import ParStatusChip from "../components/ParStatusChip";
+import ParPersonAvatar, { ParPersonPhoto } from "../components/ParPersonAvatar";
 import type { ParEmployee } from "../api/types";
 import type { ParLegacyHistoryByEmail, ParRatingByEmail } from "../api/useLeadHistory";
 
@@ -94,7 +94,7 @@ function InfoItem({ label, value, secondaryValue }: { label: string; value: stri
  * single-employee detail view). */
 function AllEmployeesTable({
   employees,
-  thumbnailByEmail,
+  thumbnailOf,
   isRealCycle,
   legacyCycleName,
   legacyByEmail,
@@ -105,7 +105,7 @@ function AllEmployeesTable({
   onSelect,
 }: {
   employees: ParEmployee[];
-  thumbnailByEmail: Map<string, string | null>;
+  thumbnailOf: (email: string) => string | undefined;
   isRealCycle: boolean;
   legacyCycleName: string | undefined;
   legacyByEmail: ParLegacyHistoryByEmail;
@@ -157,11 +157,12 @@ function AllEmployeesTable({
               >
                 <ListingTable.Cell>
                   <Box display="flex" alignItems="center" gap={1.5}>
-                    <Avatar
-                      src={thumbnailByEmail.get(employee.workEmail) || undefined}
-                      alt={employee.employeeName}
+                    <ParPersonAvatar
+                      src={thumbnailOf(employee.workEmail)}
                       sx={{ height: "2rem", width: "2rem" }}
-                    />
+                    >
+                      {employee.employeeName.charAt(0).toUpperCase()}
+                    </ParPersonAvatar>
                     <Box>
                       <Typography variant="body2" sx={{ fontWeight: 500 }}>
                         {employee.employeeName}
@@ -214,8 +215,7 @@ function AllEmployeesTable({
   );
 }
 
-// Lead Portal → Employee History: par-app's EmployeeHistoryView.tsx
-// (lead-facing side only). Defaults to the most recent cycle (merged real
+// Lead View → History. Defaults to the most recent cycle (merged real
 // closed and legacy options, latest first) and shows every
 // in-scope report's rating in a table; picking one employee drills into
 // their full record.
@@ -236,11 +236,7 @@ export default function ParLeadEmployeeHistoryTab() {
   // lead never even sees the option or request.
   const legacyFanOut = useParLegacyHistoryFanOut([]);
   // No org-wide employee directory of our own — reuses Leave's for avatars.
-  const thumbnails = useLeaveEmployees();
-  const thumbnailByEmail = useMemo(
-    () => new Map(thumbnails.data?.map((e) => [e.workEmail, e.employeeThumbnail]) ?? []),
-    [thumbnails.data],
-  );
+  const thumbnailOf = useEmployeeThumbnails();
 
   const [rawCycleSelection, setRawCycleSelection] = useState<CycleSelection>({ kind: "none" });
   const [selectedEmployee, setSelectedEmployee] = useState<ParEmployee | null>(null);
@@ -442,10 +438,10 @@ export default function ParLeadEmployeeHistoryTab() {
             </ComplexSelect.MenuItem>
             {filteredEmployees.map((employee) => (
               <ComplexSelect.MenuItem key={employee.workEmail} value={employee.workEmail}>
-                <ComplexSelect.MenuItem.Avatar
-                  src={thumbnailByEmail.get(employee.workEmail) || undefined}
-                  alt={employee.employeeName}
-                />
+                <ComplexSelect.MenuItem.Avatar aria-hidden>
+                  {employee.employeeName.charAt(0).toUpperCase()}
+                  <ParPersonPhoto src={thumbnailOf(employee.workEmail)} />
+                </ComplexSelect.MenuItem.Avatar>
                 <ComplexSelect.MenuItem.Text primary={employee.employeeName} secondary={employee.workEmail} />
               </ComplexSelect.MenuItem>
             ))}
@@ -466,7 +462,7 @@ export default function ParLeadEmployeeHistoryTab() {
       {cycleSelection.kind !== "none" && !selectedEmployeeEmail && (
         <AllEmployeesTable
           employees={filteredEmployees}
-          thumbnailByEmail={thumbnailByEmail}
+          thumbnailOf={thumbnailOf}
           isRealCycle={isRealCycle}
           legacyCycleName={isLegacyCycle ? cycleSelection.cycleName : undefined}
           legacyByEmail={legacyFanOut.byEmail}
@@ -520,12 +516,13 @@ export default function ParLeadEmployeeHistoryTab() {
           <Card variant="outlined" sx={{ px: 2, py: 1.25 }}>
             <Grid container spacing={1.5} alignItems="center">
               <Grid size="auto">
-                <Avatar
+                <ParPersonAvatar
                   variant="rounded"
-                  src={selectedEmployeeEmail ? thumbnailByEmail.get(selectedEmployeeEmail) : undefined}
-                  alt="Employee Thumbnail"
+                  src={thumbnailOf(selectedEmployeeEmail)}
                   sx={{ width: "3rem", height: "3rem", borderRadius: 3 }}
-                />
+                >
+                  {(selectedEmployee?.employeeName ?? selectedEmployeeEmail ?? "").charAt(0).toUpperCase()}
+                </ParPersonAvatar>
               </Grid>
               <Grid size="grow">
                 <Stack direction="row" spacing={1} flexWrap="wrap">

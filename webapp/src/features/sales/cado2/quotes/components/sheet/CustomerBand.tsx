@@ -16,7 +16,7 @@
 
 import type { JSX, ReactNode } from "react";
 import { Avatar, Box, Paper, Stack, Typography } from "@wso2/oxygen-ui";
-import { BriefcaseIcon } from "@wso2/oxygen-ui-icons-react";
+import { BriefcaseIcon, UserRoundIcon } from "@wso2/oxygen-ui-icons-react";
 import type { QuoteSheet } from "@features/sales/cado2/quotes/sheet/sheetModel";
 import { initialsOfName as initialsFor } from "@features/sales/cado2/utils/initials";
 import SalesforceLink from "@features/sales/cado2/components/salesforce-link/SalesforceLink";
@@ -29,6 +29,8 @@ import SalesforceLink from "@features/sales/cado2/components/salesforce-link/Sal
 interface HeaderParts {
   /** Above the account name, e.g. "Q-26-00012 · Version 2". */
   readonly eyebrow: ReactNode;
+  /** The quote owner's email, under the opportunity: Deal Desk looks for it first (D187). */
+  readonly owner?: string;
   /** Status chips, under the account name: what the quote is, apart from what can be done. */
   readonly status: ReactNode;
   /** The page's main button and its "⋯" menu, top right. */
@@ -79,6 +81,14 @@ export default function CustomerBand({ sheet, header }: { sheet: QuoteSheet; hea
                 </SalesforceLink>
               </Typography>
             </Stack>
+            {header?.owner ? (
+              <Stack direction="row" spacing={0.75} alignItems="center" sx={{ mt: 0.25, color: "text.secondary", minWidth: 0 }}>
+                <UserRoundIcon size={14} />
+                <Typography variant="body2" noWrap title={header.owner}>
+                  Owner: {header.owner}
+                </Typography>
+              </Stack>
+            ) : null}
             {header ? <Box sx={{ mt: 0.75 }}>{header.status}</Box> : null}
           </Box>
         </Stack>

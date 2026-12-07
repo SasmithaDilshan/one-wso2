@@ -150,3 +150,37 @@ describe("AttendeeGrid windowing", () => {
     expect(screen.getByDisplayValue("r120@x.co")).toBeInTheDocument();
   });
 });
+
+describe("AttendeeGrid multi-select cells", () => {
+  const MULTI: EventsConfig = {
+    statuses: [{ name: "Booth", score: 5, enabled: true }],
+    fields: {
+      Booth: [
+        { header_label: "Area", field_name: "Area", data_type: "multipicklist", picklist: ["APIM", "IAM"], mandatory: false },
+      ],
+    },
+  };
+  const row = (area: string): GridRow[] => {
+    // A column is keyed by its slug.
+    const data = { email: "a@x.co", area };
+    return [{ id: "row-0", data, original: data, issues: [] }];
+  };
+  const open = (text: string) => fireEvent.click(screen.getByText(text));
+  const close = () => fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
+
+  it("writes nothing when the menu is opened and closed, though the list's order differs", () => {
+    const { props } = renderGrid(row("IAM;APIM"), { config: MULTI, optionsFor: () => ["APIM", "IAM"] });
+    open("IAM;APIM");
+    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+    close();
+    expect(props.onEdit).not.toHaveBeenCalled();
+  });
+
+  it("writes the picked values, in the list's order, when they change", () => {
+    const { props } = renderGrid(row("IAM;APIM"), { config: MULTI, optionsFor: () => ["APIM", "IAM"] });
+    open("IAM;APIM");
+    fireEvent.click(screen.getByRole("option", { name: "IAM" }));
+    close();
+    expect(props.onEdit).toHaveBeenCalledWith([{ row_id: "row-0", field: "area", value: "APIM" }]);
+  });
+});

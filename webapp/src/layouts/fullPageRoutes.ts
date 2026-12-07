@@ -15,6 +15,7 @@
 // under the License.
 
 import { matchPath } from "react-router";
+import { CSM_BASE_PATH } from "@config/apiConfig";
 import { isTilArticleSearch, TIL_FEED_PATH } from "@features/til/util/tilArticleView";
 
 /**
@@ -23,12 +24,28 @@ import { isTilArticleSearch, TIL_FEED_PATH } from "@features/til/util/tilArticle
  * sit behind AuthGuard, and AppLayout still wraps them in the idle timeout
  * and the session-expired prompt.
  *
- * Today that is only a Today I Learned entry read as an article
- * (`/knowledge/today-i-learned/<id>?view=article`).
+ * Today that is a Today I Learned entry read as an article
+ * (`/knowledge/today-i-learned/<id>?view=article`), and CSM (`/csm` and
+ * everything under it), which is loaded from its own deployment and draws its
+ * own header and sidebar.
  */
 export function isFullPageLocation(location: { pathname: string; search: string }): boolean {
+  if (matchPath(`${CSM_BASE_PATH}/*`, location.pathname) !== null) return true;
   return (
     matchPath(`${TIL_FEED_PATH}/:id`, location.pathname) !== null &&
     isTilArticleSearch(location.search)
   );
+}
+
+/**
+ * Locations that keep the shell (top bar, footer…) but show no side rail.
+ *
+ * Today that is only the search results page (`/search?q=`). It searches every
+ * app and lists the results in its own "Search Results" sections. No app owns
+ * the route, so a rail would show whichever app the user was in last
+ * (PerspectiveProvider falls back to it), e.g. Legal's NDA and Due Diligence
+ * beside results for Finance and Sales.
+ */
+export function isRaillessLocation(location: { pathname: string }): boolean {
+  return matchPath("/search", location.pathname) !== null;
 }

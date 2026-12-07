@@ -43,7 +43,6 @@ describe("sheetFromVersion", () => {
       specialTerms: "Custom SLA credits",
       legal: null, // the fixture has no legal sections
       justification: "Strategic logo in the region",
-      pricingRulesVersion: "2026-09-M9",
     });
     // Billing, then security.
     expect(s.contacts).toHaveLength(3);

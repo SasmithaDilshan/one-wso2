@@ -15,7 +15,6 @@
 // under the License.
 import { Alert, Skeleton, Stack } from "@wso2/oxygen-ui";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
-import { isPreviewEnabled } from "@config/previewFeatures";
 import { useMeProfile } from "@features/my/api/useMeProfile";
 import { useActiveParCycle } from "../api/useParData";
 import Par360AboutMe from "../components/Par360AboutMe";
@@ -31,7 +30,7 @@ export default function ParCycleFeedbackSection() {
   const cycle = activeCycles.data?.[0];
 
   if (profile.isLoading || activeCycles.isLoading) {
-    return <Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5, maxWidth: 1100 }} />;
+    return <Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />;
   }
   if (activeCycles.isError) {
     return (
@@ -43,13 +42,12 @@ export default function ParCycleFeedbackSection() {
   if (!cycle || !workEmail) {
     return <Alert severity="info">There's no PAR cycle open for you right now.</Alert>;
   }
-  const leadership = isPreviewEnabled("leadership360");
   return (
-    <Stack spacing={2} sx={{ maxWidth: 1100 }}>
+    <Stack spacing={2}>
       <Par360AboutMe
         cycle={cycle}
         workEmail={workEmail}
-        beforeRequests={leadership && <Leadership360ResultsCard view="SELF" parCycleId={cycle.parCycleId} compact />}
+        beforeRequests={<Leadership360ResultsCard view="SELF" parCycleId={cycle.parCycleId} compact />}
       />
     </Stack>
   );

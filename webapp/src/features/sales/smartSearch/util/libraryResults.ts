@@ -126,7 +126,7 @@ function passageOf(source: SmartSearchSource, kind: ResultKind, query: string): 
   return { source, location, openUrl: openTargetFor(source, query), embedUrl: embedUrlFor(source) };
 }
 
-/** One result per document, in the order its best passage ranked, with the Pitstop item's own title where there is one. */
+/** One result per document, in the order its best passage ranked, with the Flight Deck item's own title where there is one. */
 export function groupResults(
   sources: readonly SmartSearchSource[],
   contents: readonly SmartSearchContent[],
@@ -194,7 +194,7 @@ export interface Freshness {
 // A date, optionally followed by a time ("2026-09-02", "2026-09-02 08:00:00.123456", "2026-09-02T08:00:00Z"). Anything after the seconds is ignored.
 const TIMESTAMP = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?(?:[.,Z+-].*)?)?$/;
 
-/** The date of a Pitstop timestamp, or null when it can't be read or isn't a real date and time (2026-02-30, 0000-00-00, 08:99:99). */
+/** The date of a Flight Deck timestamp, or null when it can't be read or isn't a real date and time (2026-02-30, 0000-00-00, 08:99:99). */
 function dateOf(timestamp: string | null | undefined): Date | null {
   const match = timestamp?.match(TIMESTAMP);
   if (!match) return null;
@@ -206,7 +206,7 @@ function dateOf(timestamp: string | null | undefined): Date | null {
   return real && year >= 2000 ? date : null;
 }
 
-/** When an item was last verified in Pitstop, or else when it was added, as a label. Null when neither date can be read. */
+/** When an item was last verified in Flight Deck, or else when it was added, as a label. Null when neither date can be read. */
 export function freshnessOf(
   createdOn: string | undefined,
   now: Date = new Date(),

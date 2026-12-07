@@ -20,9 +20,9 @@ import type { AccountStatus, AccountType, BankAccount } from "@features/my/api/t
 // Report and Employee Operations both render the same underlying dataset
 // (BankAccount[]) — these are the columns identical between the two, shared
 // here instead of once per tab. Each tab appends its own extra column(s)
-// (Report: Branch Name, plus the detail set it hides by default; Employee
-// Operations: Account Status + Actions) in its own field order, per its own
-// default-visible set in the spec. Kept in its own plain (non-JSX) module
+// (Report: Branch Name and Created On, plus the detail set it hides by
+// default; Employee Operations: Account Status + Actions) in its own field
+// order, per its own default-visible set in the spec. Kept in its own plain (non-JSX) module
 // rather than alongside BankAccountsTable's component so that file stays
 // component-only for fast refresh.
 export interface BankAccountsTableColumn {
@@ -102,6 +102,35 @@ export function fieldColumn(
   options?: readonly string[],
 ): BankAccountsTableColumn {
   return { field, label, value: (account) => account[field] ?? "", options };
+}
+
+/**
+ * A column for a date the backend stores as a datetime.
+ *
+ * The bank-account timestamps are SQL DATETIME columns read into a Ballerina
+ * `string`, so what arrives carries a time: `2026-09-01 10:22:33.0`, or the
+ * `2026-09-01T10:22:33Z` the backend's own README documents. Rendering that
+ * raw under a heading like "Created On" would show a precision the column
+ * does not claim, next to Start/End Date filters that bound the whole day.
+ *
+ * Trimmed, not reparsed: a value in some other shape still renders as it
+ * arrived rather than as "Invalid Date". Done in `value` rather than a
+ * `render`, so the grid's sorting, filtering and Export all see the same
+ * trimmed date the screen does — a yyyy-mm-dd string still sorts by date.
+ */
+export function dateFieldColumn(field: keyof BankAccount, label: string): BankAccountsTableColumn {
+  return {
+    field,
+    label,
+    value: (account) => {
+      const raw = account[field];
+      // "" rather than BLANK: the grid renders the dash for an empty cell
+      // itself, and an Export is better off with a blank than with a "-".
+      if (raw === null || raw === undefined || raw === "") return "";
+      const text = String(raw);
+      return text.length > 10 ? text.slice(0, 10) : text;
+    },
+  };
 }
 
 export const ACCOUNT_ID_COLUMN = fieldColumn("accountId", "Account ID");

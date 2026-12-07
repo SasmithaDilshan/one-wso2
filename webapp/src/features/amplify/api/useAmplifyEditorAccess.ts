@@ -17,6 +17,7 @@
 import { describeError } from "@api/errors";
 import {
   AMPLIFY_ADMIN_ITEM_ID,
+  AMPLIFY_CAN_ADMIN_ITEM_IDS,
   AMPLIFY_DASHBOARD_ITEM_IDS,
   AMPLIFY_EDITOR_ITEM_IDS,
   AMPLIFY_POINTS_ITEM_ID,
@@ -102,6 +103,13 @@ export interface AmplifyPoGates {
   admin: AmplifyAccess;
 }
 
+/** Past Leaderboards: `CAN_ADMIN`, the grant on GET /admin/leaderboard/months/{month}. */
+export function useAmplifyCanAdminAccess(enabled = true): AmplifyAccess {
+  return useAmplifyGrant("CAN_ADMIN", enabled);
+}
+
+const NO_ACCESS: AmplifyAccess = { hasAccess: false, isResolving: false, retry: () => undefined };
+
 /**
  * The left-menu answer for Amplify's New Post and Current Posts rows. Hidden
  * while resolving (fails closed) and when /me fails; the route guard is where a
@@ -120,22 +128,24 @@ const allowed = (gate: AmplifyAccess): boolean => gate.hasAccess && !gate.isReso
 
 /**
  * The left-menu answer for Amplify's grant-gated rows: New Post and Current
- * Posts for `CAN_CAMPAIGN`, the Dashboarding boards for `CAN_DASHBOARD`, and
- * the PO team's screens for their own grants.
+ * Posts for `CAN_CAMPAIGN`, the Dashboarding boards for `CAN_DASHBOARD`, the
+ * PO team's screens for their own grants and Past Leaderboards for `CAN_ADMIN`.
  */
 export function amplifyVisibility(
   editor: AmplifyEditorAccess,
   dashboards: AmplifyDashboardAccess,
   po: AmplifyPoGates,
+  canAdmin: AmplifyAccess = NO_ACCESS,
 ): VisibilityAnswer {
-  const gates = [editor, dashboards, po.review, po.points, po.admin];
+  const gates = [editor, dashboards, po.review, po.points, po.admin, canAdmin];
   return {
     canSee: (id) =>
       (AMPLIFY_EDITOR_ITEM_IDS.has(id) && allowed(editor)) ||
       (AMPLIFY_DASHBOARD_ITEM_IDS.has(id) && allowed(dashboards)) ||
       (id === AMPLIFY_REVIEW_ITEM_ID && allowed(po.review)) ||
       (id === AMPLIFY_POINTS_ITEM_ID && allowed(po.points)) ||
-      (id === AMPLIFY_ADMIN_ITEM_ID && allowed(po.admin)),
+      (id === AMPLIFY_ADMIN_ITEM_ID && allowed(po.admin)) ||
+      (AMPLIFY_CAN_ADMIN_ITEM_IDS.has(id) && allowed(canAdmin)),
     resolving: gates.some((g) => g.isResolving),
     retry: editor.retry,
   };

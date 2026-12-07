@@ -21,6 +21,9 @@ import { emptyDetails, emptyEvent } from "../request-form/requestFormModel";
 import type {
   Attachment,
   BudgetApproverOption,
+  BudgetApproverScopes,
+  BudgetApproverSetting,
+  BudgetChange,
   BudgetDetails,
   Choice,
   EventDetails,
@@ -28,11 +31,13 @@ import type {
   PackageInclusion,
   ApprovalDecisionInput,
   ApprovalItem,
+  OverrideInput,
   Person,
   ProcurementMe,
   PurchaseRequest,
   PurchaseRequestInput,
   QueueItem,
+  ReferenceSetting,
   ProcurementCategory,
   RequestStatus,
   RequestSummary,
@@ -43,7 +48,11 @@ import type {
 import type {
   BackendApprovalItem,
   BackendAttachment,
+  BackendBudgetApproverSetting,
+  BackendBudgetChange,
+  BackendBudgetScope,
   BackendNewDecision,
+  BackendNewOverride,
   BackendProcurementItem,
   BackendItDetails,
   BackendBudgetApprover,
@@ -53,6 +62,7 @@ import type {
   BackendEngagementOption,
   BackendNewRequest,
   BackendReferenceItem,
+  BackendReferenceSetting,
   BackendRequestDetail,
   BackendRequestSummary,
   BackendItAssessment,
@@ -92,6 +102,27 @@ export const toEngagementChoices = (items: BackendEngagementOption[]): Choice[] 
 export const toBudgetApprovers = (items: BackendBudgetApprover[]): BudgetApproverOption[] =>
   items.map(({ id, name }) => ({ id: String(id), name }));
 
+/** The budget approvers Settings shows, with what each covers split into business units and regions. */
+export const toBudgetApproverSettings = (items: BackendBudgetApproverSetting[]): BudgetApproverSetting[] =>
+  items.map(({ id, name, email, isActive, scopes }) => ({
+    id: String(id),
+    name,
+    email,
+    isActive,
+    businessUnits: scopes.filter((s) => s.scopeType === "BUSINESS_UNIT").map((s) => s.code),
+    regions: scopes.filter((s) => s.scopeType === "REGION").map((s) => s.code),
+  }));
+
+/** The options Settings shows, each with the list it belongs to. */
+export const toReferenceSettings = (items: BackendReferenceSetting[]): ReferenceSetting[] =>
+  items.map(({ id, type, code, label, isActive }) => ({ id: String(id), kind: type, code, label, isActive }));
+
+/** The business units and regions a budget approver covers, as the backend takes them. */
+export const toBackendScopes = ({ businessUnits, regions }: BudgetApproverScopes): BackendBudgetScope[] => [
+  ...businessUnits.map((code): BackendBudgetScope => ({ scopeType: "BUSINESS_UNIT", code })),
+  ...regions.map((code): BackendBudgetScope => ({ scopeType: "REGION", code })),
+];
+
 /**
  * @param signedIn - The signed-in person from the id_token, because the backend names only the email
  */
@@ -102,6 +133,7 @@ export function toMe(user: BackendUser, lead: BackendTeamLeadResult, signedIn: P
     roles: user.roles,
     teamLead: lead.teamLead ? toPerson(lead.teamLead) : null,
     approvalExempt: lead.approvalExempt,
+    isApprover: user.isApprover,
   };
 }
 
@@ -115,6 +147,18 @@ export const toAttachment = (a: BackendAttachment): Attachment => ({
   uploadedBy: a.uploadedBy,
   uploadedAt: a.uploadedOn,
 });
+
+/** The budget details the backend is sent when Procurement changes them; a blank one is sent as none. */
+export function toBackendBudgetChange({ budget: b, budgetApproverId }: BudgetChange): BackendBudgetChange {
+  return {
+    budgetCategoryCode: orNull(b.category),
+    businessUnitCode: orNull(b.businessUnit),
+    productCode: orNull(b.product),
+    regionCode: orNull(b.region),
+    engagementCode: orNull(b.engagementCode),
+    budgetApproverId: budgetApproverId ? Number(budgetApproverId) : null,
+  };
+}
 
 export function toSummary(row: BackendRequestSummary): RequestSummary {
   return {
@@ -160,6 +204,14 @@ export function toNewDecision(input: ApprovalDecisionInput): BackendNewDecision 
     decision: input.decision === "approved" ? "APPROVED" : "REJECTED",
     comment: orNull(input.comment),
     disclaimerAccepted: input.decision === "approved" && input.disclaimerAccepted,
+  };
+}
+
+export function toNewOverride(input: OverrideInput): BackendNewOverride {
+  return {
+    decision: input.decision === "approved" ? "APPROVED" : "REJECTED",
+    justification: input.justification.trim(),
+    comment: orNull(input.comment),
   };
 }
 

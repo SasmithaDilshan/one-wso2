@@ -47,13 +47,18 @@ vi.mock("@api/useUserInfo", () => ({
   }),
 }));
 
+// Every search asked for — the list's, and the one-row count behind "Total".
+const searchSpy = vi.fn();
 vi.mock("../api/useTeamSearch", () => ({
-  useTeamSearch: () => ({
-    data: { employees: [], totalCount: 0 },
-    isLoading: false,
-    isError: false,
-    error: null,
-  }),
+  useTeamSearch: (payload: unknown) => {
+    searchSpy(payload);
+    return {
+      data: { employees: [], totalCount: 0 },
+      isLoading: false,
+      isError: false,
+      error: null,
+    };
+  },
 }));
 
 const reference: OrgReference = {
@@ -107,10 +112,43 @@ function renderPage() {
 beforeEach(() => {
   useOrgReferenceSpy.mockClear();
   tableSpy.mockClear();
+  searchSpy.mockClear();
+});
+
+// As All Employees pages.
+it("starts at 10 a page, and goes back to page 1 at a new size", () => {
+  renderPage();
+  type TableProps = {
+    page: number;
+    pageSize: number;
+    onPageChange: (page: number) => void;
+    onPageSizeChange: (size: number) => void;
+  };
+  const table = () => tableSpy.mock.calls.at(-1)![0] as TableProps;
+  const listPayload = () =>
+    (searchSpy.mock.calls.map(([p]) => p) as { pagination: { limit: number; offset: number } }[])
+      .filter((p) => p.pagination.limit !== 1)
+      .at(-1)!;
+
+  expect(table().pageSize).toBe(10);
+  expect(listPayload().pagination).toEqual({ limit: 10, offset: 0 });
+
+  act(() => table().onPageChange(3));
+  expect(listPayload().pagination).toEqual({ limit: 10, offset: 20 });
+
+  act(() => table().onPageSizeChange(25));
+  expect(table()).toMatchObject({ page: 1, pageSize: 25 });
+  expect(listPayload().pagination).toEqual({ limit: 25, offset: 0 });
 });
 
 // The table marks additional reports by comparing each row with the viewer, so
 // it has to be told who is viewing. The search itself still never is.
+// The same count chip as All Employees and the reports.
+it("shows its total in the shared count chip", () => {
+  renderPage();
+  expect(screen.getByText("Total").closest(".MuiChip-root")).toHaveTextContent("Total0");
+});
+
 it("tells the table who is viewing", () => {
   renderPage();
   expect(tableSpy).toHaveBeenLastCalledWith(expect.objectContaining({ viewerEmail: "lead@wso2.com" }));
@@ -124,7 +162,7 @@ describe("cancelling the filter dialog", () => {
     renderPage();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Filters" }));
-    await choose(user, "Business Unit", "Engineering");
+    await choose(user, "Business unit", "Engineering");
 
     expect(currentSelection().businessUnitId).toBe(1);
   });
@@ -133,12 +171,12 @@ describe("cancelling the filter dialog", () => {
     renderPage();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Filters" }));
-    await choose(user, "Business Unit", "Engineering");
+    await choose(user, "Business unit", "Engineering");
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
-    // Previously this stayed at 1: reopening then showed an empty Business Unit
+    // Previously this stayed at 1: reopening then showed an empty Business unit
     // beside a Team list still restricted to it — "Nothing under the selected
-    // Business Unit" with nothing selected, and no way to widen it again.
+    // business unit" with nothing selected, and no way to widen it again.
     expect(currentSelection().businessUnitId).toBeNull();
   });
 
@@ -146,7 +184,7 @@ describe("cancelling the filter dialog", () => {
     renderPage();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Filters" }));
-    await choose(user, "Business Unit", "Engineering");
+    await choose(user, "Business unit", "Engineering");
     await user.click(screen.getByRole("button", { name: "Apply" }));
 
     expect(currentSelection().businessUnitId).toBe(1);
@@ -156,7 +194,7 @@ describe("cancelling the filter dialog", () => {
     renderPage();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Filters" }));
-    await choose(user, "Business Unit", "Engineering");
+    await choose(user, "Business unit", "Engineering");
     await user.click(screen.getByRole("button", { name: "Apply" }));
     expect(currentSelection().businessUnitId).toBe(1);
 
@@ -192,7 +230,7 @@ describe("the search debounce firing while the dialog is open", () => {
     fireEvent.change(screen.getByLabelText("Search your team"), { target: { value: "ann" } });
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
 
-    const field = screen.getByRole("combobox", { name: "Business Unit" });
+    const field = screen.getByRole("combobox", { name: "Business unit" });
     fireEvent.click(within(field.closest(".MuiAutocomplete-root") as HTMLElement).getByRole(
       "button",
       { name: "Open" },
@@ -206,8 +244,55 @@ describe("the search debounce firing while the dialog is open", () => {
       vi.advanceTimersByTime(300);
     });
 
-    expect(screen.getByRole("combobox", { name: "Business Unit" })).toHaveValue("Engineering");
+    expect(screen.getByRole("combobox", { name: "Business unit" })).toHaveValue("Engineering");
     expect(currentSelection().businessUnitId).toBe(1);
+  });
+});
+
+describe("a search that matched nobody", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  type TableProps = { hasFilters: boolean; searchOnly: boolean; onClearSearch: () => void };
+  const lastTableProps = () => tableSpy.mock.calls[tableSpy.mock.calls.length - 1][0] as TableProps;
+
+  async function search(text: string) {
+    fireEvent.change(screen.getByLabelText("Search your team"), { target: { value: text } });
+    await act(async () => {
+      vi.advanceTimersByTime(300);
+    });
+  }
+
+  it("can be cleared from the table when nothing else is narrowing", async () => {
+    renderPage();
+    await search("nobody");
+    expect(lastTableProps().searchOnly).toBe(true);
+
+    act(() => lastTableProps().onClearSearch());
+
+    // At once, not after the debounce: the list is unfiltered on the next paint.
+    expect(screen.getByLabelText("Search your team")).toHaveValue("");
+    expect(lastTableProps().hasFilters).toBe(false);
+  });
+
+  // As in the People App, the box's own X clears the search at once rather
+  // than after the typing pause.
+  it("clears at once from the search box's X", async () => {
+    renderPage();
+    await search("nobody");
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(lastTableProps().hasFilters).toBe(false);
+  });
+
+  it("isn't search-only once a filter narrows the list too", async () => {
+    renderPage();
+    await search("nobody");
+    fireEvent.click(screen.getByLabelText("Direct reports only"));
+    expect(lastTableProps().searchOnly).toBe(false);
   });
 });
 

@@ -86,7 +86,6 @@ export default function DealSection({ sheet }: { sheet: QuoteSheet }): JSX.Eleme
             }
           />
         ) : null}
-        <Fact label="Pricing rules" value={sheet.pricingRulesVersion} />
       </FactGrid>
     </SheetCard>
   );

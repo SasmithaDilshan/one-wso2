@@ -31,6 +31,7 @@ const candidateFetchers = vi.hoisted(() => ({
   assigners: vi.fn(),
   searchEmployees: vi.fn(),
   resolveUserByEmail: vi.fn(),
+  suggestLikelihood: vi.fn(),
 }));
 vi.mock("../../api/riskApi", async (importActual) => ({
   ...(await importActual<typeof import("../../api/riskApi")>()),
@@ -39,6 +40,7 @@ vi.mock("../../api/riskApi", async (importActual) => ({
   fetchRiskAssignerCandidates: candidateFetchers.assigners,
   searchEmployees: candidateFetchers.searchEmployees,
   resolveUserByEmail: candidateFetchers.resolveUserByEmail,
+  suggestLikelihood: candidateFetchers.suggestLikelihood,
 }));
 
 // The score grid and the date pickers are not under test: stand-ins that call
@@ -87,6 +89,7 @@ beforeEach(() => {
   candidateFetchers.assigners.mockReset().mockResolvedValue([user(7, "Assigner"), user(31, "New Assigner")]);
   candidateFetchers.searchEmployees.mockReset().mockResolvedValue([{ name: "New Action Owner", email: "new.owner@wso2.com" }]);
   candidateFetchers.resolveUserByEmail.mockReset().mockResolvedValue(user(41, "New Action Owner"));
+  candidateFetchers.suggestLikelihood.mockReset();
 });
 
 function renderDialog(
@@ -321,5 +324,74 @@ describe("ReassessmentDialog Management Approver for a HIGH result", () => {
     await fillAssessment(u);
     await u.click(screen.getByRole("button", { name: "Save Assessment" }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+  });
+});
+
+describe("ReassessmentDialog likelihood suggestion", () => {
+  const category = [{ id: 7, name: "Secrets", description: null }];
+  const props = {
+    open: true,
+    riskCode: "R-1",
+    users: [],
+    canEditRiskDetails: false,
+    isRiskAssigner: false,
+    riskScores: [],
+    previousScore: null,
+    previousIsInitial: true,
+    onClose: vi.fn(),
+    onSubmit: vi.fn(),
+  };
+
+  it("shows the suggested likelihood with its reason", async () => {
+    candidateFetchers.suggestLikelihood.mockResolvedValue({ score: 3, reason: "Actively exploited", confidence: "high" });
+    render(<ReassessmentDialog {...props} detail={riskDetail({ risk_categories: category })} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Suggest Likelihood" }));
+
+    expect(await screen.findByText(/Suggested Likelihood: 3/)).toBeInTheDocument();
+    expect(screen.getByText(/Actively exploited/)).toBeInTheDocument();
+  });
+
+  it("sends the suggestion with the saved assessment", async () => {
+    candidateFetchers.suggestLikelihood.mockResolvedValue({ score: 3, reason: "Actively exploited", confidence: "high" });
+    const onSubmit = vi.fn<(p: CreateAssessmentPayload) => Promise<void>>().mockResolvedValue();
+    const u = userEvent.setup();
+    render(<ReassessmentDialog {...props} onSubmit={onSubmit} detail={riskDetail({ risk_categories: category })} />);
+
+    await u.click(screen.getByRole("button", { name: "Suggest Likelihood" }));
+    await screen.findByText(/Suggested Likelihood: 3/);
+    await fillAssessment(u);
+    await u.click(screen.getByRole("button", { name: "Save Assessment" }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0].ai_likelihood_suggestion).toMatchObject({
+      score: 3,
+      reason: "Actively exploited",
+      confidence: "high",
+    });
+  });
+
+  it("says the feature is not enabled when the backend answers 404", async () => {
+    candidateFetchers.suggestLikelihood.mockRejectedValue(Object.assign(new Error("not found"), { status: 404 }));
+    render(<ReassessmentDialog {...props} detail={riskDetail({ risk_categories: category })} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Suggest Likelihood" }));
+
+    expect(await screen.findByText("AI likelihood suggestions aren't enabled yet.")).toBeInTheDocument();
+  });
+
+  it("does not show a suggestion that arrives after the dialog moved to another risk", async () => {
+    let resolve!: (v: { score: number; reason: string; confidence: string }) => void;
+    candidateFetchers.suggestLikelihood.mockReturnValue(new Promise((r) => (resolve = r)));
+    const first = riskDetail({ risk_title: "Weak TLS", risk_categories: category });
+    const { rerender } = render(<ReassessmentDialog {...props} detail={first} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Suggest Likelihood" }));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    rerender(<ReassessmentDialog {...props} detail={riskDetail({ risk_title: "Open S3 bucket", risk_categories: category })} />);
+    resolve({ score: 3, reason: "Late answer", confidence: "high" });
+
+    await waitFor(() => expect(screen.queryByText("Suggesting…")).not.toBeInTheDocument());
+    expect(screen.queryByText(/Late answer/)).not.toBeInTheDocument();
   });
 });

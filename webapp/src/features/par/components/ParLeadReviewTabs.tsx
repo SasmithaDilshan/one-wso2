@@ -16,7 +16,6 @@
 
 import { useState } from "react";
 import {
-  Avatar,
   Box,
   Breadcrumbs,
   Button,
@@ -32,8 +31,7 @@ import {
 } from "@wso2/oxygen-ui";
 import { ArrowLeftIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
-import { isPreviewEnabled } from "@config/previewFeatures";
-import { useLeaveEmployees } from "@features/leave/api/useLeaveData";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { useParRating } from "../api/useParData";
 import { useParShowsPar2 } from "../api/useReview360";
 import ParLeadReviewPanel from "./ParLeadReviewPanel";
@@ -41,6 +39,7 @@ import ParLead360ReviewsTab from "./ParLead360ReviewsTab";
 import ParLeadF2fPanel from "./ParLeadF2fPanel";
 import ParLeadHistoryModal from "./ParLeadHistoryModal";
 import ParUpdateStatusPanel from "./ParUpdateStatusPanel";
+import ParPersonAvatar from "./ParPersonAvatar";
 import type { ParCycle } from "../api/types";
 
 // par-app's Review.tsx. In admin mode (isAdminAuditViewOn), source shows
@@ -60,7 +59,7 @@ export default function ParLeadReviewTabs({
   const rating = useParRating(cycle.parCycleId, employeeEmail);
   const par2 = useParShowsPar2(cycle.parCycleId);
   const { showsPar2 } = par2;
-  const thumbnails = useLeaveEmployees();
+  const thumbnailOf = useEmployeeThumbnails();
   const [tab, setTab] = useState(0);
   const [historyOpen, setHistoryOpen] = useState(false);
 
@@ -74,7 +73,7 @@ export default function ParLeadReviewTabs({
   ) : (
     <Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />
   );
-  const thumbnail = thumbnails.data?.find((e) => e.workEmail === employeeEmail)?.employeeThumbnail;
+  const thumbnail = thumbnailOf(employeeEmail);
   // The employee's own org path, not the list tab's drill-down trail.
   const orgPath = [rating.data?.parBusinessUnit, rating.data?.parDepartment, rating.data?.parTeam, rating.data?.parSubTeam]
     .filter(Boolean)
@@ -104,7 +103,7 @@ export default function ParLeadReviewTabs({
             )}
             <Chip
               label={employeeName}
-              avatar={<Avatar src={thumbnail} slotProps={{ img: { referrerPolicy: "no-referrer" } }} />}
+              avatar={<ParPersonAvatar src={thumbnail}>{employeeName.charAt(0).toUpperCase()}</ParPersonAvatar>}
             />
           </Stack>
         </Breadcrumbs>
@@ -146,9 +145,7 @@ export default function ParLeadReviewTabs({
                 leadStatus={rating.data?.parLeadStatus}
                 leadStatusKnown={rating.isSuccess}
                 structured={showsPar2}
-                leadership={
-                  showsPar2 && isPreviewEnabled("leadership360") && Boolean(rating.data?.parIsLeadershipEmployee)
-                }
+                leadership={showsPar2 && Boolean(rating.data?.parIsLeadershipEmployee)}
               />
             ))}
         {!isAdminView && tab === 2 && <ParLeadF2fPanel cycle={cycle} employeeEmail={employeeEmail} />}

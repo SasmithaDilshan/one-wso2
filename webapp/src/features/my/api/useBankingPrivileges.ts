@@ -23,8 +23,9 @@ import { bankingBackendUrl, bankingServiceUrls } from "@config/apiConfig";
 import type { BankingPrivileges } from "./types";
 
 // GET /employee-privileges on the banking backend — whether the caller is an
-// employee, a People Ops admin, or a Finance admin, worked out by the backend
-// from the very roles it enforces. Asking it, instead of comparing the
+// employee, a People Ops admin, a Finance admin, or a read-only report viewer
+// (that last one is not an admin: it opens the Report tab and nothing else),
+// worked out by the backend from the very roles it enforces. Asking it, instead of comparing the
 // browser's group list against a group name kept here, means the answer cannot
 // drift from what the backend will actually allow: the browser and the backend
 // see the same person under different group strings.

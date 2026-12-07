@@ -50,7 +50,12 @@ export default function StatusEditor({
 }: {
   status: MemberStatus;
   fields: FieldDef[];
-  onSaveStatus: (patch: { name: string; score: number; enabled: boolean }) => Promise<void>;
+  onSaveStatus: (patch: {
+    name: string;
+    score: number;
+    enabled: boolean;
+    sf_member_status: string | null;
+  }) => Promise<void>;
   onSaveFields: (fields: FieldDef[]) => Promise<void>;
   onDuplicate: (name: string) => Promise<void>;
   onDelete: () => Promise<void>;
@@ -62,6 +67,7 @@ export default function StatusEditor({
   const [name, setName] = useState(status.name);
   const [score, setScore] = useState(String(status.score));
   const [enabled, setEnabled] = useState(status.enabled);
+  const [sfStatus, setSfStatus] = useState(status.sf_member_status ?? "");
   const [saving, setSaving] = useState(false);
 
   const [draft, setDraft] = useState<FieldDef[]>(() => structuredClone(fields));
@@ -70,7 +76,10 @@ export default function StatusEditor({
   const [busy, setBusy] = useState(false);
 
   const headerDirty =
-    name !== status.name || score !== String(status.score) || enabled !== status.enabled;
+    name !== status.name ||
+    score !== String(status.score) ||
+    enabled !== status.enabled ||
+    sfStatus.trim() !== (status.sf_member_status ?? "");
 
   async function run(action: () => Promise<void>, setFlag: (v: boolean) => void) {
     setFlag(true);
@@ -108,6 +117,18 @@ export default function StatusEditor({
             onChange={(e) => setScore(e.target.value.replace(/[^0-9]/g, ""))}
           />
         </Box>
+        <Box sx={{ flex: "1 1 200px", minWidth: 180 }}>
+          <Typography sx={fieldLabel}>Salesforce member status</Typography>
+          <TextField
+            size="small"
+            fullWidth
+            value={sfStatus}
+            placeholder="e.g. Booth Scan"
+            sx={fieldInput}
+            inputProps={{ "aria-label": "Salesforce member status" }}
+            onChange={(e) => setSfStatus(e.target.value)}
+          />
+        </Box>
         <Box sx={{ pt: 2.2 }}>
           <Tooltip
             arrow
@@ -135,7 +156,9 @@ export default function StatusEditor({
       <Typography sx={{ fontSize: 12, color: "text.secondary", mb: 1.5, maxWidth: 720 }}>
         The name has to be exactly what the workbook tab is called — it is matched, not
         interpreted. Renaming it takes this status' {fields.length} columns with it, and changes
-        what MOP will accept from everyone. The score is what one row is worth.
+        what MOP will accept from everyone. The score is what one row is worth. The Salesforce
+        member status is what these leads are added to the event's campaign as — written exactly
+        as the campaign names it; a list is refused while its campaign doesn't have it.
       </Typography>
 
       <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 3 }}>
@@ -146,6 +169,7 @@ export default function StatusEditor({
                 name: name.trim(),
                 score: Number.parseInt(score, 10) || 0,
                 enabled,
+                sf_member_status: sfStatus.trim() || null,
               });
             }, setSaving)
           }
@@ -164,6 +188,7 @@ export default function StatusEditor({
               setName(status.name);
               setScore(String(status.score));
               setEnabled(status.enabled);
+              setSfStatus(status.sf_member_status ?? "");
             }}
           >
             Discard

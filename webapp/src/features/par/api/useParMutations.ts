@@ -20,6 +20,11 @@ import { useAccessToken } from "@hooks/useAccessToken";
 import { parServiceUrls } from "@config/apiConfig";
 import { digiopsHeaders } from "@features/my/util/digiopsHeaders";
 import type {
+  Leadership360CalendarSuggestions,
+  Leadership360RequestBatchItem,
+  Leadership360RequestResults,
+} from "./leadership360RequestTypes";
+import type {
   ParCycle,
   ParCycleConfigurations,
   ParCycleCreate,
@@ -139,9 +144,61 @@ export function useRestoreRejectedReview(parCycleId: number | undefined) {
   });
 }
 
+// PAR admins asking for Leadership 360° feedback on up to 10 leaders. No email goes out; the people asked find the
+// requests in the app. The leaders' lists are refreshed to mark the people just asked. Their calendar suggestions
+// aren't read again (a calendar can take up to 30 seconds, or fail): the people sent for each leader are marked as
+// asked in the suggestions already loaded.
+export function useSendLeadership360Requests(parCycleId: number | undefined) {
+  const getAccessToken = useAccessToken();
+  const qc = useQueryClient();
+  return useMutation<Leadership360RequestResults, Error, Leadership360RequestBatchItem[]>({
+    mutationFn: async (leaders) => {
+      if (parCycleId === undefined) throw new Error("Missing PAR cycle");
+      const accessToken = await getAccessToken();
+      const results = await authedPost<Leadership360RequestResults>(
+        parServiceUrls.parLeadership360Requests(parCycleId),
+        accessToken,
+        { leaders },
+        digiopsHeaders(),
+      );
+      return results ?? { results: [] };
+    },
+    onSuccess: async (data, leaders) => {
+      for (const result of data.results) {
+        if (result.error) continue;
+        const sent = leaders.find((l) => l.leaderEmail.toLowerCase() === result.leaderEmail.toLowerCase());
+        const asked = new Set((sent?.reviewerEmails ?? []).map((e) => e.trim().toLowerCase()));
+        const calendarKey = ["par-admin-l360-calendar", parCycleId, sent?.leaderEmail ?? result.leaderEmail];
+        if (qc.getQueryData(calendarKey) === undefined) continue;
+        // A reload already on its way would land after the marks below and undo them: stop it first.
+        await qc.cancelQueries({ queryKey: calendarKey, exact: true });
+        qc.setQueryData<Leadership360CalendarSuggestions>(
+          calendarKey,
+          (calendar) =>
+            calendar && {
+              ...calendar,
+              people: calendar.people.map((p) =>
+                asked.has(p.workEmail.toLowerCase()) ? { ...p, alreadyAsked: true } : p,
+              ),
+            },
+        );
+      }
+    },
+    onSettled: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["par-admin-l360-requests", parCycleId] }),
+        qc.invalidateQueries({ queryKey: ["par-360-reviewers", parCycleId] }),
+      ]);
+    },
+  });
+}
+
+// Admin View's Bulk Reminders: the employee reminder, or the 360° reminder.
+export type BulkReminderKind = "employee" | "360";
+
 export function useSendBulkReminder() {
   const getAccessToken = useAccessToken();
-  return useMutation<void, Error, "employee" | "lead" | "special-rating">({
+  return useMutation<void, Error, BulkReminderKind>({
     mutationFn: async (kind) => {
       const accessToken = await getAccessToken();
       await authedPatch<void>(parServiceUrls.parBulkReminder(kind), accessToken, {}, digiopsHeaders());

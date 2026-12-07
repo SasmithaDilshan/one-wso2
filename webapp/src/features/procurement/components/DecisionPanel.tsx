@@ -15,10 +15,11 @@
 // under the License.
 
 import { useState } from "react";
-import { Alert, alpha, Button, Checkbox, FormControlLabel, Stack, TextField, Typography, type Theme } from "@wso2/oxygen-ui";
+import { Alert, alpha, Button, Checkbox, FormControlLabel, Stack, Typography, type Theme } from "@wso2/oxygen-ui";
 import { describeError } from "@api/errors";
 import { useDecideRequest } from "../api/useProcurement";
 import { LONG_MAX } from "../request-form/fieldLimits";
+import { TextInput } from "../request-form/formFields";
 
 const DECLARATION = "I confirm that I have reviewed every part of this request.";
 const DECLARATION_REQUIRED = "Tick the declaration to send your decision.";
@@ -58,18 +59,17 @@ export default function DecisionPanel({ requestId }: { requestId: string }) {
       <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
         Your decision
       </Typography>
-      <TextField
+      <TextInput
         multiline
         minRows={3}
-        fullWidth
         label="Comment (required when rejecting)"
+        maxLength={Math.min(COMMENT_MAX, LONG_MAX)}
         value={comment}
-        onChange={(e) => {
-          setComment(e.target.value);
+        onChange={(next) => {
+          setComment(next);
           setProblem(null);
           if (!decide.isPending) decide.reset();
         }}
-        slotProps={{ htmlInput: { maxLength: Math.min(COMMENT_MAX, LONG_MAX) } }}
       />
       <FormControlLabel control={<Checkbox
             checked={reviewed}

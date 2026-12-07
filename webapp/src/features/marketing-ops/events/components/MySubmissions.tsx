@@ -44,8 +44,13 @@ import {
   useSubmissions,
 } from "../../api/useEvents";
 import type { SubmissionSummary } from "../eventsTypes";
-import { campaignIdFrom } from "../rules/validate";
+import { leadOwnerProblem, normaliseOwner, sdrOwnerProblem } from "../lib/owners";
+import { eventDateProblem } from "../lib/eventDate";
 import {
+  CampaignUrlField,
+  EventDateField,
+  LeadOwnerField,
+  SdrOwnerField,
   Empty,
   EventsLoading,
   ActionRow,
@@ -53,7 +58,7 @@ import {
   StatusChip,
   Timestamp,
 } from "./EventsUi";
-import { EVENTS_LOADING, fieldHint, fieldInput, fieldLabel, primaryBtn, quietBtn } from "./eventsStyles";
+import { EVENTS_LOADING, fieldInput, fieldLabel, primaryBtn, quietBtn } from "./eventsStyles";
 
 // "My submissions" — an RMM's own event lists.
 //
@@ -70,6 +75,8 @@ export default function MySubmissions({ onOpen }: { onOpen: (id: string) => void
   const [eventName, setEventName] = useState("");
   const [eventDate, setEventDate] = useState("");
   const [campaignUrl, setCampaignUrl] = useState("");
+  const [leadOwner, setLeadOwner] = useState("");
+  const [sdrOwner, setSdrOwner] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<SubmissionSummary | null>(null);
 
@@ -87,11 +94,15 @@ export default function MySubmissions({ onOpen }: { onOpen: (id: string) => void
         event_name: eventName.trim(),
         event_date: eventDate || null,
         sf_campaign_url: campaignUrl.trim() || null,
+        lead_owner_email: normaliseOwner(leadOwner) || null,
+        sdr_owner_email: normaliseOwner(sdrOwner) || null,
       });
       setCreating(false);
       setEventName("");
       setEventDate("");
       setCampaignUrl("");
+      setLeadOwner("");
+      setSdrOwner("");
       if (res?.id) onOpen(res.id);
     } catch (e) {
       setError(describeError(e));
@@ -272,35 +283,24 @@ export default function MySubmissions({ onOpen }: { onOpen: (id: string) => void
 
             <Box>
               <Typography sx={fieldLabel}>Event date</Typography>
-              <TextField
-                type="date"
-                size="small"
-                fullWidth
-                sx={fieldInput}
-                value={eventDate}
-                onChange={(e) => setEventDate(e.target.value)}
-              />
+              <EventDateField value={eventDate} onChange={setEventDate} />
             </Box>
 
             <Box sx={{ gridColumn: { sm: "1 / -1" } }}>
               <Typography sx={fieldLabel}>Salesforce campaign URL</Typography>
-              <TextField
-                size="small"
-                fullWidth
-                sx={fieldInput}
-                placeholder="https://wso2.lightning.force.com/lightning/r/Campaign/…"
-                value={campaignUrl}
-                onChange={(e) => setCampaignUrl(e.target.value)}
-              />
               {/* Echo what was read out of the URL, so a wrong link (an Account, a report)
-                  is caught here rather than on 300 rows of the export. */}
-              <Typography sx={fieldHint}>
-                {!campaignUrl.trim()
-                  ? "Optional now — the marketing team needs it before import."
-                  : campaignIdFrom(campaignUrl)
-                    ? `Campaign ID ${campaignIdFrom(campaignUrl)} — added to every row.`
-                    : "No campaign ID found in that link. Copy it from the campaign’s own page."}
-              </Typography>
+                  is caught here rather than at Submit. */}
+              <CampaignUrlField value={campaignUrl} onChange={setCampaignUrl} />
+            </Box>
+
+            <Box>
+              <Typography sx={fieldLabel}>Lead Owner</Typography>
+              <LeadOwnerField value={leadOwner} onChange={setLeadOwner} />
+            </Box>
+
+            <Box>
+              <Typography sx={fieldLabel}>SDR owner</Typography>
+              <SdrOwnerField value={sdrOwner} onChange={setSdrOwner} />
             </Box>
           </Box>
 
@@ -316,7 +316,15 @@ export default function MySubmissions({ onOpen }: { onOpen: (id: string) => void
           </Button>
           <Button
             onClick={() => void submitNew()}
-            disabled={!eventName.trim() || create.isPending}
+            // Like the event date, the Lead Owner may be left for later — the list asks for
+            // it as soon as it opens — but what is typed must be usable.
+            disabled={
+              !eventName.trim() ||
+              Boolean(eventDateProblem(eventDate)) ||
+              Boolean(leadOwner.trim() && leadOwnerProblem(leadOwner)) ||
+              Boolean(sdrOwnerProblem(sdrOwner)) ||
+              create.isPending
+            }
             variant="contained"
             sx={primaryBtn}
             startIcon={create.isPending ? <CircularProgress size={15} color="inherit" /> : undefined}

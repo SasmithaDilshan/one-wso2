@@ -16,7 +16,6 @@
 
 import { useMemo, useState } from "react";
 import {
-  Avatar,
   Box,
   Card,
   Chip,
@@ -30,15 +29,15 @@ import {
   Tooltip,
   Typography,
 } from "@wso2/oxygen-ui";
-import { HistoryIcon, PencilIcon, SearchIcon } from "@wso2/oxygen-ui-icons-react";
+import { ArrowLeftIcon, HistoryIcon, PencilIcon, SearchIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
-import { useLeaveEmployees } from "@features/leave/api/useLeaveData";
-import { isPreviewEnabled } from "@config/previewFeatures";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { useParTeamDetails } from "../api/useLeadTeams";
 import { useParShowsPar2 } from "../api/useReview360";
 import { cycleSurvey, useLeadership360Results, useLeadership360Surveys } from "../api/useLeadership360";
 import ParStatusChip from "./ParStatusChip";
 import ParLeadHistoryModal from "./ParLeadHistoryModal";
+import ParPersonAvatar from "./ParPersonAvatar";
 import type { ParCycle, ParRatingMinimal, ParTeamSummary } from "../api/types";
 
 // Admin Portal's Team View drill-in — same roster grid as
@@ -59,16 +58,12 @@ export default function ParOrgTeamRoster({
   const details = useParTeamDetails(cycle.parCycleId, team.parTeamId);
   // No org-wide employee directory of our own — reuses Leave's for avatars,
   // same deviation ParLeadTeamRoster.tsx already makes.
-  const employees = useLeaveEmployees();
-  const thumbnailByEmail = useMemo(
-    () => new Map(employees.data?.map((e) => [e.workEmail, e.employeeThumbnail]) ?? []),
-    [employees.data],
-  );
+  const thumbnailOf = useEmployeeThumbnails();
 
   // Members in the leadership team get Leadership 360° feedback, not PAR 360°: how many responded
   // to the cycle's survey shows instead, as in the lead's own roster.
   const { showsPar2 } = useParShowsPar2(cycle.parCycleId);
-  const leadership = showsPar2 && isPreviewEnabled("leadership360");
+  const leadership = showsPar2;
   const surveys = useLeadership360Surveys(leadership);
   const leaderResults = useLeadership360Results(
     leadership ? cycleSurvey(surveys.data, cycle.parCycleId)?.surveyId : undefined,
@@ -118,11 +113,12 @@ export default function ParOrgTeamRoster({
           }}
           sx={{ cursor: "pointer", display: "flex", alignItems: "center", height: "100%" }}
         >
-          <Avatar
-            src={thumbnailByEmail.get(params.row.parEmployeeEmail) || undefined}
-            slotProps={{ img: { referrerPolicy: "no-referrer" } }}
+          <ParPersonAvatar
+            src={thumbnailOf(params.row.parEmployeeEmail)}
             sx={{ mr: 1.5, height: "2.2rem", width: "2.2rem" }}
-          />
+          >
+            {params.row.parEmployeeName.charAt(0).toUpperCase()}
+          </ParPersonAvatar>
           <Box sx={{ display: "flex", flexDirection: "column", justifyContent: "center" }}>
             <Typography variant="body2" sx={{ fontSize: 13, fontWeight: 600 }}>
               {params.row.parEmployeeName}
@@ -217,7 +213,10 @@ export default function ParOrgTeamRoster({
 
   return (
     <Stack spacing={2}>
-      <Box>
+      <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap" }}>
+        <IconButton aria-label="Back to all teams" color="primary" onClick={onBack} sx={{ mr: 0.5 }}>
+          <ArrowLeftIcon size={18} />
+        </IconButton>
         <Link component="button" underline="hover" onClick={onBack} sx={{ mr: 0.5 }}>
           All Teams
         </Link>

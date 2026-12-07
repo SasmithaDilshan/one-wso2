@@ -22,6 +22,7 @@ import {
   BILLING_LABEL,
   formatDate,
   contractEnd,
+  paymentTermsLabel,
   type ContactValue,
   type DraftFormValues,
 } from "@features/sales/cado2/quotes/form/draftForm";
@@ -282,7 +283,9 @@ export default function SummaryPanel({ values: v, legalEntityName, totals, prici
           {/* As on the step (D86): billing and payment terms first. */}
           <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0,1fr))", gap: 1.25 }}>
             <Field label="Billing">{billing ? BILLING_LABEL[billing] : null}</Field>
-            <Field label="Payment terms">{v.netTermsDays ? `Net ${v.netTermsDays}` : null}</Field>
+            <Field label="Payment terms">
+              {v.netTermsDays === "SPECIAL_TERMS" ? paymentTermsLabel(null, true) : paymentTermsLabel(Number(v.netTermsDays), false) || null}
+            </Field>
           </Box>
           <Field label="Bill to">
             {/* The whole address is the value, so every line of it is bold. */}

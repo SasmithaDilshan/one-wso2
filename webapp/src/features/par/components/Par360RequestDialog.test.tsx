@@ -16,9 +16,12 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
+// The employee directory, where photos come from; a fresh list per test (its lookup is kept per list).
+let directory: { workEmail: string; employeeThumbnail: string }[] = [];
 vi.mock("@features/leave/api/useLeaveData", () => ({
-  useLeaveEmployees: () => ({ data: [], isLoading: false, isError: false }),
+  useLeaveEmployees: () => ({ data: directory, isLoading: false, isError: false }),
 }));
 vi.mock("../api/usePar360", () => ({
   useParticipants: () => ({
@@ -33,7 +36,10 @@ vi.mock("../api/usePar360", () => ({
   }),
 }));
 let suggestions: unknown = undefined;
-vi.mock("../api/useReviewerSuggestions", () => ({ useReviewerSuggestions: () => ({ data: suggestions }) }));
+let suggestionsLoading = false;
+vi.mock("../api/useReviewerSuggestions", () => ({
+  useReviewerSuggestions: () => ({ data: suggestions, isLoading: suggestionsLoading }),
+}));
 
 const { Par360RequestPicker } = await import("./Par360RequestDialog");
 
@@ -58,7 +64,9 @@ function renderPicker(
 }
 
 beforeEach(() => {
+  directory = [];
   suggestions = undefined;
+  suggestionsLoading = false;
 });
 
 // Typing an address and a comma adds it, as picking it from the list does.
@@ -67,6 +75,61 @@ function add(email: string) {
   fireEvent.change(field, { target: { value: email } });
   fireEvent.keyDown(field, { key: "," });
 }
+
+describe("Par360RequestPicker: pasting addresses", () => {
+  const paste = (text: string) =>
+    fireEvent.paste(screen.getByRole("combobox"), { clipboardData: { getData: () => text } });
+  const requested = (onSubmit: ReturnType<typeof vi.fn>) => {
+    fireEvent.click(screen.getByRole("button", { name: "Request" }));
+    return onSubmit.mock.calls.at(-1)![0];
+  };
+
+  it("adds everyone in a list copied from an email's To line, in any case", () => {
+    const onSubmit = vi.fn();
+    renderPicker(onSubmit);
+    paste("Alex Morgan <Alex@Example.com>, Sam Lee <sam@example.com>");
+    expect(requested(onSubmit)).toEqual(["alex@example.com", "sam@example.com"]);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("adds a list separated only by spaces or new lines", () => {
+    const onSubmit = vi.fn();
+    renderPicker(onSubmit);
+    paste("alex@example.com sam@example.com\nmaya@example.com");
+    expect(requested(onSubmit)).toEqual(["alex@example.com", "sam@example.com", "maya@example.com"]);
+  });
+
+  it("names the addresses it couldn't add, until the field is used again", () => {
+    const onSubmit = vi.fn();
+    renderPicker(onSubmit, { existingEmails: ["sam@example.com"] });
+    paste("alex@example.com; sam@example.com; gone@example.com; hannah@example.com; gone@example.com");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Not added, as they've already been asked or can't be asked: sam@example.com, gone@example.com, hannah@example.com",
+    );
+    expect(requested(onSubmit)).toEqual(["alex@example.com"]);
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "ma" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("takes each address whole, naming one it can't add rather than adding the end of it", () => {
+    const onSubmit = vi.fn();
+    renderPicker(onSubmit);
+    paste("other/alex@example.com; sam@example.com");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Not added, as they've already been asked or can't be asked: other/alex@example.com",
+    );
+    expect(requested(onSubmit)).toEqual(["sam@example.com"]);
+  });
+
+  it("leaves a single address in the search, as typing it would", async () => {
+    const user = userEvent.setup();
+    renderPicker(vi.fn());
+    await user.click(screen.getByRole("combobox"));
+    await user.paste("alex@example.com");
+    expect(screen.getByRole("combobox")).toHaveValue("alex@example.com");
+    expect(screen.getByRole("button", { name: "Request" })).toBeDisabled();
+  });
+});
 
 describe("Par360RequestPicker", () => {
   it("requests the people picked, without asking how they work with you", () => {
@@ -105,7 +168,8 @@ describe("Par360RequestPicker", () => {
     renderPicker(onSubmit, { existingEmails: ["alex@example.com"] });
     expect(screen.getByText("Suggested from your calendar:")).toBeInTheDocument();
     expect(screen.queryByText(/meeting|13 Aug/)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add Maya Fernando" })).toHaveTextContent(/^Maya Fernando$/);
+    // The initial in the photo's place, then the name: no meeting count.
+    expect(screen.getByRole("button", { name: "Add Maya Fernando" })).toHaveTextContent(/^MMaya Fernando$/);
     expect(screen.getByRole("button", { name: "Add Sam Lee" })).toBeInTheDocument();
     expect(screen.queryByText(/Alex Morgan/)).not.toBeInTheDocument();
 
@@ -113,6 +177,32 @@ describe("Par360RequestPicker", () => {
     expect(screen.queryByRole("button", { name: "Add Maya Fernando" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Request" }));
     expect(onSubmit).toHaveBeenCalledWith(["maya@example.com"]);
+  });
+
+  it("holds the suggestions' place above the field while they load, and leaves none when there are none", () => {
+    suggestionsLoading = true;
+    const view = renderPicker(vi.fn());
+    expect(screen.getByText("Suggested from your calendar:")).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Loading suggestions" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Add / })).not.toBeInTheDocument();
+
+    suggestionsLoading = false;
+    suggestions = { meetingsSince: "2026-08-13", suggestions: [] };
+    view.rerender(
+      <Par360RequestPicker
+        open
+        selfEmail="ravi@example.com"
+        leadEmail="hannah@example.com"
+        existingEmails={[]}
+        onSubmit={vi.fn()}
+        onCancel={() => {}}
+        isSubmitting={false}
+        error={undefined}
+        parCycleId={2}
+      />,
+    );
+    expect(screen.queryByText("Suggested from your calendar:")).not.toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "Loading suggestions" })).not.toBeInTheDocument();
   });
 
   it("says whose calendar for a lead", () => {
@@ -171,5 +261,38 @@ describe("Par360RequestPicker", () => {
   it("leaves the row out when there's nothing to suggest", () => {
     renderPicker(vi.fn());
     expect(screen.queryByText(/Suggested from/)).not.toBeInTheDocument();
+  });
+});
+
+describe("Par360RequestPicker: photos", () => {
+  it("shows a cycle participant's photo from the directory in the search", async () => {
+    const user = userEvent.setup();
+    directory = [{ workEmail: "alex@example.com", employeeThumbnail: "https://photos.test/alex.jpg" }];
+    renderPicker(() => {});
+    await user.type(screen.getByRole("combobox"), "Alex");
+    const photo = document.querySelector('img[src="https://photos.test/alex.jpg"]');
+    expect(photo).toBeInTheDocument();
+    // Their initial is under it until it loads.
+    expect(photo!.closest(".MuiAvatar-root")).toHaveTextContent(/^A$/);
+  });
+});
+
+describe("Par360RequestPicker: calendar suggestion photos", () => {
+  it("shows each suggestion's photo beside the +, and their initial until there is one", () => {
+    suggestions = {
+      meetingsSince: "2026-08-13",
+      suggestions: [
+        { workEmail: "maya@example.com", employeeName: "Maya Fernando" },
+        { workEmail: "sam@example.com", employeeName: "Sam Lee" },
+      ],
+    };
+    directory = [{ workEmail: "maya@example.com", employeeThumbnail: "https://photos.test/maya.jpg" }];
+    renderPicker(() => {});
+    const maya = screen.getByRole("button", { name: "Add Maya Fernando" });
+    expect(maya.querySelector(".MuiChip-icon")).toBeInTheDocument();
+    expect(maya.querySelector("img")).toHaveAttribute("src", "https://photos.test/maya.jpg");
+    const sam = screen.getByRole("button", { name: "Add Sam Lee" });
+    expect(sam.querySelector("img")).toBeNull();
+    expect(sam).toHaveTextContent(/^SSam Lee$/);
   });
 });

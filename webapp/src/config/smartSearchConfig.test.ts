@@ -34,22 +34,22 @@ describe("the Smart Search backend", () => {
   });
 
   it("is configured once its URL is set, and drops trailing slashes", async () => {
-    const c = await loadWith({ ONE_WSO2_SMART_SEARCH_BACKEND_URL: "https://api.example.com/pitstop/v1.0//" });
+    const c = await loadWith({ ONE_WSO2_SMART_SEARCH_BACKEND_URL: "https://api.example.com/flight-deck/v1.0//" });
     expect(c.isSmartSearchBackendConfigured()).toBe(true);
-    expect(c.smartSearchBackendUrl).toBe("https://api.example.com/pitstop/v1.0");
+    expect(c.smartSearchBackendUrl).toBe("https://api.example.com/flight-deck/v1.0");
   });
 
   it("builds the search URL, encoding the query by hand", async () => {
-    const c = await loadWith({ ONE_WSO2_SMART_SEARCH_BACKEND_URL: "https://api.example.com/pitstop/v1.0" });
+    const c = await loadWith({ ONE_WSO2_SMART_SEARCH_BACKEND_URL: "https://api.example.com/flight-deck/v1.0" });
     const url = c.smartSearchServiceUrls.search("pricing, discounts & terms?", false);
     expect(url).toBe(
-      "https://api.example.com/pitstop/v1.0/smart-search?userQuery=pricing%2C%20discounts%20%26%20terms%3F&includeAnswer=false",
+      "https://api.example.com/flight-deck/v1.0/smart-search?userQuery=pricing%2C%20discounts%20%26%20terms%3F&includeAnswer=false",
     );
     expect(url).not.toContain(",");
   });
 
   it("asks for the answer too when includeAnswer is true", async () => {
-    const c = await loadWith({ ONE_WSO2_SMART_SEARCH_BACKEND_URL: "https://api.example.com/pitstop/v1.0" });
+    const c = await loadWith({ ONE_WSO2_SMART_SEARCH_BACKEND_URL: "https://api.example.com/flight-deck/v1.0" });
     expect(c.smartSearchServiceUrls.search("wso2con", true)).toMatch(/&includeAnswer=true$/);
   });
 });

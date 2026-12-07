@@ -29,17 +29,27 @@ import { useBankingAdminFlags } from "../useBankingAdminFlags";
 // The frame every Banking admin tab shares: the header and the tab bar, with
 // an <Outlet /> for whichever tab the URL names — same shape as the
 // employee-facing BankingPage. BankingAdminRoute has already confirmed the
-// caller is some kind of admin by the time this renders; the filter below is
-// the finer question of WHICH tabs this particular admin may see.
+// caller holds one of the roles this section is for by the time this renders;
+// the filter below is the finer question of WHICH tabs that particular caller
+// may see — for a read-only report viewer, just Report.
 export default function BankingAdminPage() {
   const flags = useBankingAdminFlags();
   const visible = BANKING_ADMIN_TABS.filter((t) => canSeeBankingAdminTab(t.gateId, flags));
+
+  // A read-only report viewer can act on nothing, so they are not told they
+  // can: the admins' wording is kept for the admins, who reach the approve,
+  // reject, file-on-behalf and threshold controls that it describes.
+  const isAdmin = flags.isPeopleOperationsAdmin || flags.isFinanceAdmin;
 
   return (
     <Box>
       <PerspectiveHeader
         title="Banking"
-        subtitle="Review and act on employee bank account changes."
+        subtitle={
+          isAdmin
+            ? "Review and act on employee bank account changes."
+            : "View employee bank account changes."
+        }
       />
       <RoutedTabs basePath={BANKING_ADMIN_PATH} tabs={visible} ariaLabel="Banking admin sections" />
       <Outlet />
@@ -52,8 +62,8 @@ export function BankingAdminIndex() {
   const flags = useBankingAdminFlags();
   const first = firstAllowedBankingAdminTab(flags);
   // BankingAdminRoute already required isPeopleOperationsAdmin ||
-  // isFinanceAdmin to reach here, which guarantees at least the
-  // either-admin tabs are allowed — `first` is only undefined for the
+  // isFinanceAdmin || isReportViewer to reach here, and every one of those
+  // three allows at least one tab — `first` is only undefined for the
   // instant before that same privileges fetch (already in flight for the
   // route guard) has resolved here too.
   if (!first) return null;

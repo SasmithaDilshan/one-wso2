@@ -14,9 +14,16 @@
 // specific language governing permissions and limitations
 // under the License.
 
-// Nested under /sales so the Sales rail stays around the page. The question lives in ?q= so a search can be refreshed, pinned and shared.
+import { isPreviewEnabled } from "@config/previewFeatures";
+import { SALES_FLIGHT_DECK_SEARCH_PATH } from "../flight-deck/flightDeckPaths";
 
-export const SMART_SEARCH_LIBRARY_PATH = "/sales/library";
+// With Flight Deck on it is nested under /sales/flight-deck so the Sales rail stays around the page; otherwise it keeps its old address.
+// The question lives in ?q= so a search can be refreshed, pinned and shared.
+
+export const SMART_SEARCH_LIBRARY_PATH = isPreviewEnabled("flightDeck") ? SALES_FLIGHT_DECK_SEARCH_PATH : "/sales/library";
+
+/** What the search calls the content it searches. */
+export const SMART_SEARCH_SOURCE_NAME = isPreviewEnabled("flightDeck") ? "Flight Deck" : "Pitstop";
 
 /** The query-string parameter that carries the question. */
 export const LIBRARY_QUERY_PARAM = "q";
@@ -25,9 +32,7 @@ export const LIBRARY_QUERY_PARAM = "q";
 export const LIBRARY_MAX_QUERY_LENGTH = 300;
 
 /** The Library's address, with the question in it when there is one. */
-export function libraryPath(query?: string): string {
+export function libraryPath(query?: string, base: string = SMART_SEARCH_LIBRARY_PATH): string {
   const question = query?.trim();
-  return question
-    ? `${SMART_SEARCH_LIBRARY_PATH}?${LIBRARY_QUERY_PARAM}=${encodeURIComponent(question)}`
-    : SMART_SEARCH_LIBRARY_PATH;
+  return question ? `${base}?${LIBRARY_QUERY_PARAM}=${encodeURIComponent(question)}` : base;
 }

@@ -72,6 +72,8 @@ export interface AuditFrameworkControl {
 export interface FrameworkControlListResponse {
   controls: AuditFrameworkControl[];
   total: number;
+  /** Bulk add only: rows identical to a control already in the framework, left unchanged. */
+  skipped?: number;
 }
 
 export interface AuditProduct {

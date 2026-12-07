@@ -27,7 +27,7 @@ import type {
   OpportunityQuote,
   VersionStatus,
 } from "@features/sales/cado2/quotes/api/quoteTypes";
-import { BILLING_LABEL, durationText, formatDate, commissionRatesText } from "@features/sales/cado2/quotes/form/draftForm";
+import { BILLING_LABEL, durationText, formatDate, commissionRatesText, paymentTermsLabel } from "@features/sales/cado2/quotes/form/draftForm";
 import { formatMoney } from "@features/sales/cado2/utils/money";
 import { legalPlainText } from "@features/sales/cado2/utils/legalRichText";
 import { roleLabel } from "@features/sales/cado2/approvals/model/approvalText";
@@ -167,7 +167,12 @@ export function compareVersions(a: DraftResponse, b: DraftResponse): CompareRow[
 
   // Billing and payment terms open Commercials (D86).
   add("Commercials", "Billing", text(va.billingFrequency && BILLING_LABEL[va.billingFrequency]), text(vb.billingFrequency && BILLING_LABEL[vb.billingFrequency]));
-  add("Commercials", "Payment terms", va.netTermsDays ? `Net ${va.netTermsDays}` : DASH, vb.netTermsDays ? `Net ${vb.netTermsDays}` : DASH);
+  add(
+    "Commercials",
+    "Payment terms",
+    paymentTermsLabel(va.netTermsDays, va.paymentTermsSpecial) || DASH,
+    paymentTermsLabel(vb.netTermsDays, vb.paymentTermsSpecial) || DASH,
+  );
   add("Commercials", "PO number", text(va.poNumber), text(vb.poNumber));
   add("Commercials", "Bill to", address(a, "BILL_TO"), address(b, "BILL_TO"));
   add("Commercials", "Ship to", address(a, "SHIP_TO"), address(b, "SHIP_TO"));

@@ -21,6 +21,7 @@ import type * as V from "./engagementTypes";
 import type * as W from "./engagementWire";
 import { SEARCH_KINDS } from "./engagementTypes";
 import { ALLOCATION_STATUSES, ENGAGEMENT_STATUSES, REQUEST_STATUSES, TRAVEL_STATUSES } from "../model/statuses";
+import { CAMPAIGN_NONE, isNoCampaign } from "../model/campaign";
 
 const norm = (x: string) => x.replace(/[\s_-]+/g, "").toLowerCase();
 /** The legacy spelling of a status the backend may send in another case ("ACTIVE", "in progress"). */
@@ -43,7 +44,8 @@ const opt = (x: string | null | undefined): string | undefined => (x === null ||
 export const person = (p: W.WPerson | undefined | null): V.Person => ({ email: p?.email ?? "", name: p?.name || p?.email || "" });
 const maybePerson = (p: W.WPerson | undefined | null): V.Person | undefined => (p ? person(p) : undefined);
 
-const campaign = (c: W.WCampaignRef | undefined): V.Campaign | undefined => (c ? { id: c.id, name: c.name ?? c.id } : undefined);
+const campaign = (c: W.WCampaignRef | undefined): V.Campaign | undefined =>
+  c ? { id: c.id, name: c.name ?? (isNoCampaign(c.id) ? CAMPAIGN_NONE.name : c.id) } : undefined;
 
 export function page<W1, V1>(p: W.WPage<W1>, map: (x: W1) => V1): V.Page<V1> {
   return { items: p.items.map(map), total: p.total, counts: p.segmentCounts ?? p.tabCounts };
@@ -107,6 +109,7 @@ export function allocationType(a: W.WAllocationType): V.AllocationTypeDef {
     suffix: opt(a.engagementCodeSuffix),
     color: opt(a.color),
     notifyToAllocations: notify,
+    budgetLine: a.budgetLine,
   };
 }
 
@@ -223,6 +226,7 @@ export function allocation(a: W.WAllocationWithEngagement, parent?: V.Engagement
     travelRequired: a.travelRequired ? "Yes" : "No",
     travelRequest: a.travelRequest?.canOpen ? a.travelRequest.jobNumber : undefined,
     travelRaised: Boolean(a.travelRequest && !a.travelRequest.canOpen),
+    budget: allocationBudget(a.budget),
     status: canon(a.clearanceStatus ?? "Tentative", ALLOCATION_STATUSES),
     comment: opt(a.comment),
     canChangeStatus: a.actions?.changeStatus,
@@ -235,6 +239,7 @@ export function engagementDetail(e: W.WEngagementDetail): V.Engagement {
     ...summary,
     access: e.scope,
     tentativeDates: e.tentativeDates,
+    budgetLine: e.budgetLine ?? undefined,
     accountId: opt(e.accountId),
     opportunityId: opt(e.opportunityId),
     lineItemId: opt(e.opportunityLineItemId),
@@ -334,6 +339,21 @@ export function travelSummary(t: W.WTravelRequestSummary): V.TravelRequestSummar
   };
 }
 
+const BUDGET_STATES: readonly V.BudgetState[] = ["NoLine", "PendingApproval", "PendingLeadership", "Approved", "Rejected", "Preparing"];
+const isBudgetState = (s: string): s is V.BudgetState => BUDGET_STATES.some((h) => h === s);
+
+/** The budget decision of an allocation that has no trip yet, undefined for any other state (the trip carries its own budget). */
+export const allocationBudget = (b: W.WAllocationBudget | null | undefined): V.AllocationBudget | undefined =>
+  b && isBudgetState(b.state)
+    ? { state: b.state, message: b.message || "", line: b.line ?? undefined, reason: b.reason || undefined, year: b.year ?? undefined, stage: b.stage ?? undefined, decidedBy: b.decidedBy || undefined, decidedAt: b.decidedAt || undefined }
+    : undefined;
+
+export const tripBudget = (t: W.WTripBudget): V.TripBudget => ({
+  jobNumber: t.jobNumber,
+  year: t.year ?? undefined,
+  line: t.line ?? undefined,
+});
+
 export function travelDetail(t: W.WTravelRequestDetail): V.TravelRequest {
   return {
     ...travelSummary(t),
@@ -350,6 +370,8 @@ export function travelDetail(t: W.WTravelRequestDetail): V.TravelRequest {
       payments: Boolean(t.tabs.payments),
       expenses: Boolean(t.tabs.expenses),
     },
+    counts: t.counts ?? undefined,
+    budget: t.budget ? tripBudget(t.budget) : undefined,
   };
 }
 
@@ -581,7 +603,7 @@ export function dashboard(d: W.WDashboard): V.Dashboard {
           upcoming: d.travel.upcoming.map(upcomingTrip),
           upcomingTotal: d.travel.upcomingTotal ?? d.travel.upcoming.length,
           topDestinations: d.travel.topDestinations.map(bucket),
-          byMonth: series(d.travel.byMonth, "Trips"),
+          byMonth: series(d.travel.byMonth, "Travels"),
           byTravelAgent: d.travel.byAgency.map(bucket),
         }
       : undefined,
@@ -595,7 +617,7 @@ export function dashboard(d: W.WDashboard): V.Dashboard {
           upcoming: d.agent.upcoming.map(upcomingTrip),
           upcomingTotal: d.agent.upcomingTotal ?? d.agent.upcoming.length,
           invoicesByStatus: d.agent.invoicesByStatus.map(bucket),
-          tripsByMonth: series(d.agent.tripsByMonth, "Trips"),
+          tripsByMonth: series(d.agent.tripsByMonth, "Travels"),
         }
       : undefined,
   };
@@ -645,3 +667,117 @@ export function searchResults(r: W.WSearchResults): V.SearchResults {
     failed: (r.failed ?? []).flatMap((k) => searchKind(k) ?? []),
   };
 }
+
+// ---------------------------------------------------------------- travel budgets
+
+const goLive = (w: { effectiveFrom?: string | null; enforcing?: boolean }): V.GoLive => ({ effectiveFrom: opt(w.effectiveFrom), enforcing: Boolean(w.enforcing) });
+
+const FUNCTION_PREFIX: Readonly<Record<string, string>> = { Sales: "Sales", "Research and Development": "R&D", "General Administration": "G&A" };
+
+/** "Sales: EU", "R&D: Choreo Cloud", and the bare sub function for COS and Marketing. */
+export const budgetLineName = (l: Pick<W.WBudgetLine, "functionName" | "subFunction">): string =>
+  FUNCTION_PREFIX[l.functionName] ? `${FUNCTION_PREFIX[l.functionName]}: ${l.subFunction}` : l.subFunction;
+
+export const budgetLine = (l: W.WBudgetLine): V.BudgetLine => ({
+  id: l.id,
+  year: l.year,
+  code: l.code,
+  functionName: l.functionName,
+  subFunction: l.subFunction,
+  name: l.name || budgetLineName(l),
+  holderEmails: l.holderEmails ?? [],
+  amountUsd: l.amountUsd,
+  approvalRequired: Boolean(l.approvalRequired),
+  status: l.status === "Retired" ? "Retired" : "Active",
+  sortOrder: l.sortOrder,
+});
+
+const figures = (f: W.WFigures): V.LineFigures => ({ budgetUsd: f.budgetUsd, spentUsd: f.spentUsd, upcomingUsd: f.upcomingUsd, leftUsd: f.leftUsd, usedPercent: f.usedPercent });
+const awaiting = (f: W.WAwaiting): V.AwaitingFigures => ({ awaitingApprovalUsd: f.awaitingApprovalUsd ?? 0, awaitingApprovalCount: f.awaitingApprovalCount ?? 0 });
+
+export const budgetPreview = (p: W.WBudgetPreview): V.BudgetPreview => ({
+  inScope: p.inScope,
+  country: opt(p.country),
+  approvalRequired: Boolean(p.approvalRequired),
+  noLine: Boolean(p.noLine),
+  notActive: Boolean(p.notActive),
+  goLive: goLive(p),
+  line: p.line ? { ...figures(p.line), lineId: p.line.lineId, name: p.line.name, holderEmails: p.line.holderEmails ?? [] } : undefined,
+  needsSpecialApproval: Boolean(p.needsSpecialApproval),
+  typicalCost: p.typicalCost ? { usd: p.typicalCost.usd ?? undefined, basis: p.typicalCost.basis, sampleSize: p.typicalCost.sampleSize } : undefined,
+  warning: Boolean(p.warning),
+  ratesPending: Boolean(p.ratesPending),
+});
+
+export const budgetSummary = (s: W.WBudgetSummary): V.BudgetSummary => ({
+  year: s.year,
+  years: s.years ?? [],
+  ratesPending: s.ratesPending,
+  expenseAvailable: s.expenseAvailable,
+  goLive: goLive(s),
+  truncated: Boolean(s.truncated),
+  lines: s.lines.map((l) => ({ ...figures(l), ...awaiting(l), lineId: l.lineId, functionName: l.functionName, name: l.name, holderEmails: l.holderEmails ?? [], approvalRequired: Boolean(l.approvalRequired), status: l.status, trips: l.trips, openTripsWithoutCost: l.openTripsWithoutCost, unconvertedCount: l.unconvertedCount ?? 0, ratesPending: Boolean(l.ratesPending) })),
+  totals: { ...figures(s.totals), ...awaiting(s.totals) },
+  unassigned: s.unassigned,
+  unconverted: { count: s.unconverted?.count ?? 0, currencies: s.unconverted?.currencies ?? [] },
+});
+
+export const allocationTypeRule = (r: W.WRule): V.AllocationTypeRule => ({ allocationTypeId: String(r.allocationTypeId), ruleKind: r.ruleKind, lineCode: opt(r.lineCode) });
+
+const breakdown = (b: W.WBreakdown): V.Breakdown => ({
+  lineBudgetUsd: b.lineBudgetUsd,
+  spentUsd: b.spentUsd,
+  upcomingUsd: b.upcomingUsd,
+  awaitingApprovalUsd: b.awaitingApprovalUsd,
+  leftUsd: b.leftUsd,
+  typicalCostUsd: b.typicalCostUsd ?? undefined,
+  overBudget: b.overBudget,
+  incompleteFigures: Boolean(b.incompleteFigures),
+  note: opt(b.note),
+});
+
+export const approvalItem = (i: W.WApprovalItem): V.BudgetApprovalItem => ({
+  allocationId: i.allocationId ?? "",
+  stage: i.stage ?? "OWNER",
+  jobNumber: opt(i.jobNumber),
+  travellerEmail: i.travellerEmail ?? "",
+  travellerName: i.travellerName || i.travellerEmail || "",
+  country: i.country ?? "",
+  startDate: i.startDate ?? "",
+  endDate: i.endDate ?? "",
+  allocationType: opt(i.allocationType),
+  customerName: opt(i.customerName),
+  lineName: i.line?.name ?? "",
+  lineId: i.line?.lineId,
+  leftUsd: i.leftUsd ?? undefined,
+  typicalCostUsd: i.typicalCostUsd ?? undefined,
+  allocatorName: opt(i.allocatorName) ?? opt(i.allocatorEmail),
+  holderEmails: i.line?.holderEmails ?? [],
+  breakdown: i.breakdown ? breakdown(i.breakdown) : undefined,
+  approval: { status: i.approval.status, reason: opt(i.approval.reason), decidedBy: opt(i.approval.decidedBy), decidedAt: opt(i.approval.decidedAt) },
+  canDecide: i.canDecide,
+  stateKey: opt(i.stateKey),
+});
+
+/** The row's identity: its allocation. */
+export const approvalKey = (i: V.BudgetApprovalItem): string => i.allocationId;
+
+export const budgetYears = (w: W.WBudgetYears): V.BudgetYears => ({
+  years: (w.years ?? []).map((y) => (typeof y === "number" ? y : y.year)),
+  startable: w.startable ?? [],
+});
+
+export const budgetApprovalPage = (w: W.WBudgetApprovalPage): V.BudgetApprovalPage => ({
+  items: w.items.map(approvalItem),
+  total: w.total,
+  leadership: Boolean(w.leadership),
+  notActive: Boolean(w.notActive),
+  goLive: goLive(w),
+});
+
+export const budgetReadiness = (w: W.WBudgetReadiness): V.Readiness => ({
+  goLive: goLive(w),
+  installed: w.installed !== false,
+  ready: Boolean(w.ready),
+  checks: (w.checks ?? []).map((c) => ({ code: c.code, ok: c.ok, count: c.count ?? 0, message: c.message ?? "", items: c.items ?? [] })),
+});

@@ -17,7 +17,6 @@
 import { useMemo, useState } from "react";
 import {
   Alert,
-  Avatar,
   Box,
   Button,
   Chip,
@@ -36,9 +35,9 @@ import {
 } from "@wso2/oxygen-ui";
 import { PlusIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
-import { isPreviewEnabled } from "@config/previewFeatures";
 import { useMeProfile } from "@features/my/api/useMeProfile";
 import { useLeaveEmployees } from "@features/leave/api/useLeaveData";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { employeeDisplayName } from "@features/leave/util/employeeName";
 import { useReviewers, useRequestReviewers } from "../api/usePar360";
 import { useParEmployeeReviews } from "../api/useLeadHistory";
@@ -46,6 +45,7 @@ import Par360RequestDialog from "./Par360RequestDialog";
 import Leadership360ResultsCard from "./Leadership360ResultsCard";
 import ParEmptyState from "./ParEmptyState";
 import ParLead360Evidence from "./ParLead360Evidence";
+import ParPersonAvatar from "./ParPersonAvatar";
 import { Par360StatusChip } from "./ParChips";
 import { StatusChip } from "./Par360PeopleRows";
 import { ParCommentView } from "./ParContent";
@@ -88,10 +88,7 @@ export default function ParLead360ReviewsTab({
   const reviews = useParEmployeeReviews(cycle.parCycleId, employeeEmail);
   const employees = useLeaveEmployees();
   const nameByEmail = useMemo(() => new Map(employees.data?.map((e) => [e.workEmail, employeeDisplayName(e)]) ?? []), [employees.data]);
-  const thumbnailByEmail = useMemo(
-    () => new Map(employees.data?.map((e) => [e.workEmail, e.employeeThumbnail]) ?? []),
-    [employees.data],
-  );
+  const thumbnailOf = useEmployeeThumbnails();
 
   const [requestDialogOpen, setRequestDialogOpen] = useState(false);
   const [viewingReviewerEmail, setViewingReviewerEmail] = useState<string | undefined>(undefined);
@@ -124,7 +121,7 @@ export default function ParLead360ReviewsTab({
           />
         </Box>
       )}
-      {leadership && isPreviewEnabled("leadership360") && (
+      {leadership && (
         <Leadership360ResultsCard
           view="REPORTS"
           leaderEmail={employeeEmail}
@@ -171,11 +168,14 @@ export default function ParLead360ReviewsTab({
               <TableRow key={reviewer.reviewerEmail}>
                 <TableCell>
                   <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
-                    <Avatar
-                      src={thumbnailByEmail.get(reviewer.reviewerEmail) || undefined}
-                      slotProps={{ img: { referrerPolicy: "no-referrer" } }}
+                    <ParPersonAvatar
+                      src={thumbnailOf(reviewer.reviewerEmail)}
                       sx={{ width: "2.2rem", height: "2.2rem", borderRadius: 3 }}
-                    />
+                    >
+                      {(nameByEmail.get(reviewer.reviewerEmail) || reviewer.reviewerName || reviewer.reviewerEmail)
+                        .charAt(0)
+                        .toUpperCase()}
+                    </ParPersonAvatar>
                     <Box>
                       <Typography variant="body2">
                         {nameByEmail.get(reviewer.reviewerEmail) || reviewer.reviewerName || reviewer.reviewerEmail}
@@ -195,14 +195,16 @@ export default function ParLead360ReviewsTab({
                 </TableCell>
                 <TableCell>
                   {structured ? (
-                    // PAR 2.0: who asked, by role; nobody asking means the reviewer offered.
+                    // PAR 2.0: who asked, by role (a PAR admin for Leadership 360° requests sent in bulk); nobody
+                    // asking means the reviewer gave it voluntarily.
                     <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap" }}>
                       {reviewer.isEmployeeRequested && (
                         <Chip size="small" variant="outlined" color="error" label="Employee" />
                       )}
                       {reviewer.isLeadRequested && <Chip size="small" variant="outlined" color="info" label="Lead" />}
-                      {!reviewer.isLeadRequested && !reviewer.isEmployeeRequested && (
-                        <Chip size="small" variant="outlined" label="Offered" />
+                      {reviewer.isAdminRequested && <Chip size="small" variant="outlined" label="PAR admin" />}
+                      {!reviewer.isLeadRequested && !reviewer.isEmployeeRequested && !reviewer.isAdminRequested && (
+                        <Chip size="small" variant="outlined" label="Voluntary" />
                       )}
                     </Box>
                   ) : (
@@ -254,11 +256,14 @@ export default function ParLead360ReviewsTab({
           {viewingReview ? (
             <>
               <Box sx={{ display: "flex", alignItems: "center", mb: 3 }}>
-                <Avatar
-                  src={(viewingReviewerEmail && thumbnailByEmail.get(viewingReviewerEmail)) || undefined}
-                  slotProps={{ img: { referrerPolicy: "no-referrer" } }}
+                <ParPersonAvatar
+                  src={thumbnailOf(viewingReviewerEmail)}
                   sx={{ width: "2.2rem", height: "2.2rem", borderRadius: 3, mr: 1.5 }}
-                />
+                >
+                  {((viewingReviewerEmail && nameByEmail.get(viewingReviewerEmail)) || viewingReviewerEmail || "")
+                    .charAt(0)
+                    .toUpperCase()}
+                </ParPersonAvatar>
                 <Box>
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>
                     {(viewingReviewerEmail && nameByEmail.get(viewingReviewerEmail)) || viewingReviewerEmail}

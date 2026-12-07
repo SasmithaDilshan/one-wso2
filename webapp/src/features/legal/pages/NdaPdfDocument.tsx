@@ -62,14 +62,14 @@ export const NDA_ENTITY_CONFIGS: Record<string, NdaEntityConfig> = {
     countries: ["US", "USA", "United States", "United States of America"],
   },
 
-  "WSO2 Lanka (Pvt) Ltd — LK": {
-    entityFull: "WSO2 Lanka (Private) Limited",
+  "Choreo Labs Lanka (Pvt) Ltd — LK": {
+    entityFull: "Choreo Labs Lanka (Private) Limited",
     entityDescription:
       "a company incorporated under the laws of Sri Lanka having its principal place of business at 105, Bauddhaloka Mawatha, Colombo 04",
     jurisdictionPhrase: "Sri Lanka and/or overseas",
     governingLaw:
       "This Agreement is governed by the laws of Sri Lanka. In the event of a dispute between the parties hereto, arising out of or in connection with or with respect to this Agreement or any breach thereof, such dispute shall be determined and settled by arbitration in Colombo, Sri Lanka in accordance with the rules of the Arbitration Act No 11 of 1995. The award rendered by the arbitrator/s shall be final and binding on the parties thereto, and judgment may be entered in any court of competent jurisdiction. Nothing in the above provision shall prevent either party from applying to a court of competent jurisdiction for equitable or injunctive relief.",
-    signatureLabel: "WSO2 Lanka (Private) Limited",
+    signatureLabel: "Choreo Labs Lanka (Private) Limited",
     countries: ["LK", "Sri Lanka"],
   },
 
@@ -150,25 +150,25 @@ export const NDA_ENTITY_CONFIGS: Record<string, NdaEntityConfig> = {
     countries: ["ZA", "South Africa"],
   },
 
-  "WSO2 Spain SL — ES": {
-    entityFull: "WSO2 Spain SL",
+  "Choreo Labs Spain SL — ES": {
+    entityFull: "Choreo Labs Spain SL",
     entityDescription:
       "fiscal code No. B75474494 having its registered office in Calle Julian Romea 11, 1st floor, apt. 1, 28003 Madrid",
     jurisdictionPhrase: "Spain and/or overseas",
     governingLaw:
       'This Agreement shall be governed by the laws of Spain. In the event of a dispute between the parties hereto, arising out of or in connection with or with respect to this Agreement or any breach thereof, such dispute shall be determined and settled by arbitration in Madrid, Spain, in accordance with the rules of the International Chamber of Commerce ("ICC"). The award rendered by the arbitrator shall be final and binding on the parties thereto, and judgment may be entered in any court of competent jurisdiction. Nothing in the above provision shall prevent either party from applying to a court of competent jurisdiction for equitable or injunctive relief.',
-    signatureLabel: "WSO2 Spain SL",
+    signatureLabel: "Choreo Labs Spain SL",
     countries: ["ES", "Spain"],
   },
 
-  "WSO2 Brasil — BR": {
-    entityFull: "WSO2 BRASIL TECNOLOGIA E SOFTWARE LTDA",
+  "Choreo Labs Brasil — BR": {
+    entityFull: "CHOREO LABS BRASIL TECNOLOGIA E SOFTWARE LTDA",
     entityDescription:
       "a corporation incorporated under the laws of Brazil and enrolled with the National Corporate Taxpayers' Registry (CNPJ/MF) under the number 24.325.269/0001-06, having its principal place of business at Rua Gomes De Carvalho, N. 1507, Bloco A, Andar 4 Sxx, Vila Ol\u00edmpia, Zip Code 04.547-005, in the city of S\u00e3o Paulo, state of S\u00e3o Paulo, Brazil",
     jurisdictionPhrase: "Brazil and/or overseas",
     governingLaw:
       'This Agreement is governed by the laws of Brazil. In the event of a dispute between the parties hereto, arising out of or in connection with or with respect to this Agreement or any breach thereof, such dispute shall be determined and settled by arbitration in Sao Paulo, Brazil in accordance with the rules of the International Chamber of Commerce ("ICC"). The award rendered by the arbitrator shall be final and binding on the parties thereto, and judgment may be entered in any court of competent jurisdiction. Nothing in the above provision shall prevent either party from applying to a court of competent jurisdiction for equitable or injunctive relief.',
-    signatureLabel: "WSO2 BRASIL TECNOLOGIA E SOFTWARE LTDA",
+    signatureLabel: "CHOREO LABS BRASIL TECNOLOGIA E SOFTWARE LTDA",
     countries: ["BR", "Brazil", "Brasil"],
   },
 };

@@ -34,7 +34,7 @@ import {
   Plus,
   Trash2,
 } from "@wso2/oxygen-ui-icons-react";
-import { COMPUTED_LABEL, MAPPABLE_COMPUTED, slug } from "../rules/schema";
+import { COMPUTED_LABEL, isListType, MAPPABLE_COMPUTED, slug } from "../rules/schema";
 import type { FieldDef } from "../eventsTypes";
 import { fieldHint, fieldInput, fieldLabel, primaryBtn, quietBtn } from "./eventsStyles";
 
@@ -181,8 +181,14 @@ export default function ColumnEditor({
       // A computed row carries no type, so there is nothing further to check.
       if (f.computed) continue;
 
-      if (f.data_type === "picklist" && !f.picklist.length) {
+      if (isListType(f.data_type) && !f.picklist.length) {
         out.push(`“${name}” is a pick list with no values.`);
+      }
+      // A cell is split on ";", "," and "|" (splitMulti), so a value holding one could
+      // never be matched: "Research, Dev" would be read as "Research" and "Dev".
+      const joined = f.data_type === "multipicklist" ? f.picklist.filter((v) => /[;,|]/.test(v)) : [];
+      if (joined.length) {
+        out.push(`“${name}”: a value can't contain “;”, “,” or “|” (${joined.map((v) => `“${v}”`).join(", ")}).`);
       }
       const bad = f.data_type === "text" ? patternError(f.pattern) : null;
       if (bad) out.push(`“${name}”: that pattern isn't valid (${bad}).`);
@@ -268,9 +274,11 @@ export default function ColumnEditor({
           const shown = f.computed ? (COMPUTED_LABEL[f.field_name] ?? f.field_name) : f.field_name;
           const kind = f.computed
             ? "MOP fills this"
-            : f.data_type === "picklist"
-              ? `${f.picklist.length} values`
-              : "Text";
+            : f.data_type === "multipicklist"
+              ? `${f.picklist.length} values, several allowed`
+              : f.data_type === "picklist"
+                ? `${f.picklist.length} values`
+                : "Text";
           return (
             <Box
               // Index as key: a column has no id until it is saved, and reordering is a
@@ -482,7 +490,8 @@ export default function ColumnEditor({
                               // Values and patterns are mutually exclusive; carrying one
                               // across a type change leaves a rule nobody can see.
                               pattern: v === "text" ? f.pattern : null,
-                              picklist: v === "picklist" ? f.picklist : [],
+                              // Values carry between the two kinds of pick list.
+                              picklist: isListType(v as FieldDef["data_type"]) ? f.picklist : [],
                               field_name: f.computed ? "" : f.field_name,
                             });
                           }}
@@ -492,6 +501,9 @@ export default function ColumnEditor({
                           </MenuItem>
                           <MenuItem value="picklist" sx={{ fontSize: 13 }}>
                             Pick list
+                          </MenuItem>
+                          <MenuItem value="multipicklist" sx={{ fontSize: 13 }}>
+                            Pick list, several values
                           </MenuItem>
                           <MenuItem value="computed" sx={{ fontSize: 13 }}>
                             MOP fills this
@@ -521,7 +533,7 @@ export default function ColumnEditor({
                         MOP works this out. The sheet's own column is matched so it is accounted
                         for, and its values are never read.
                       </Typography>
-                    ) : f.data_type === "picklist" ? (
+                    ) : isListType(f.data_type) ? (
                       <Box>
                         <Typography sx={fieldLabel}>Allowed values</Typography>
                         {/* Was a one-line input holding seven comma-separated sources.

@@ -42,6 +42,7 @@ import {
   TableCell,
   TableContainer,
   TableHead,
+  TablePagination,
   TableRow,
   TextField,
   Tooltip,
@@ -83,6 +84,7 @@ import type {
   RequirementType,
 } from "@features/security/grc/modules/audit/types/audit";
 import { auditDisplayName } from "@features/security/grc/modules/audit/utils/format";
+import { parseControlCsv } from "@features/security/grc/modules/audit/utils/createAuditCsv";
 import type { AuditUser } from "@features/security/grc/modules/audit/types/user";
 import { todayUtcDateOnlyString } from "@features/security/grc/utils/dateTime";
 import { auditPaths } from "@features/security/grc/modules/audit/paths";
@@ -245,84 +247,34 @@ function draftToRequest(d: DraftControl): AddControlRequest {
 }
 
 // ── CSV parsing ───────────────────────────────────────────────────────────────
-
-// Required CSV columns. Optional: requirement_type, control_type, scope, due_date.
+// Parsing/validation lives in utils/createAuditCsv.ts (unit tested); this only
+// turns each parsed row into an editable draft.
 // A blank due_date / population_due_date is left "" here and defaulted to the
 // audit period end by the import handler (which has that date in scope).
 // Columns for auditor_poc, process_owner, team are not supported via CSV
 // because they require database IDs — set them manually after upload.
-const CSV_REQUIRED_COLS = ["control_number", "description", "evidence_requirement"];
 
 function parseCSV(text: string): DraftControl[] | string {
-  const lines = text.trim().split(/\r?\n/);
-  if (lines.length < 2) return "CSV must have a header row and at least one data row.";
-  const headers = lines[0].split(",").map((h) => h.trim().toLowerCase().replace(/\s+/g, "_"));
-  const missing = CSV_REQUIRED_COLS.filter((c) => !headers.includes(c));
-  if (missing.length > 0) return `Missing required columns: ${missing.join(", ")}`;
-
-  const idx = (name: string) => headers.indexOf(name);
-  const has = (name: string) => idx(name) >= 0;
-  const validReq = (v: string): v is RequirementType => v === "DESIGN" || v === "OE";
-  const validCtl = (v: string): v is ControlType => v === "CONFIG" || v === "NON_CONFIG";
-  const validScope = (v: string): v is ControlScope => v === "COMMON" || v === "PRODUCT_SPECIFIC";
-
-  const drafts: DraftControl[] = [];
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) continue;
-    // Simple split — fields with commas must be quoted. Basic unquoting only.
-    const cells = line.match(/(".*?"|[^,]+|(?<=,)(?=,)|(?<=,)$|^(?=,))/g)?.map((c) =>
-      c.startsWith('"') ? c.slice(1, -1) : c.trim(),
-    ) ?? line.split(",").map((c) => c.trim());
-
-    const cn   = cells[idx("control_number")] ?? "";
-    const desc = cells[idx("description")] ?? "";
-    if (!cn || !desc) continue;
-
-    // Optional columns — validate only when the column is present; fall back to defaults.
-    const rawReq   = has("requirement_type") ? (cells[idx("requirement_type")] ?? "").toUpperCase() : "DESIGN";
-    const rawCtl   = has("control_type")     ? (cells[idx("control_type")]     ?? "").toUpperCase() : "NON_CONFIG";
-    const rawScope = has("scope")            ? (cells[idx("scope")]            ?? "").toUpperCase() : "COMMON";
-
-    if (!validReq(rawReq))
-      return `Row ${i + 1}: requirement_type must be DESIGN or OE, got "${rawReq}"`;
-    if (!validCtl(rawCtl))
-      return `Row ${i + 1}: control_type must be CONFIG or NON_CONFIG, got "${rawCtl}"`;
-    if (!validScope(rawScope))
-      return `Row ${i + 1}: scope must be COMMON or PRODUCT_SPECIFIC, got "${rawScope}"`;
-
-    const pop: PopulationDraft | null = rawReq === "OE"
-      ? {
-          description: has("population_description") ? (cells[idx("population_description")] ?? "") : "",
-          dueDate:     has("population_due_date")     ? (cells[idx("population_due_date")]    ?? "") : "",
-          comments:    has("population_comments")     ? (cells[idx("population_comments")]    ?? "") : "",
-          ownerId:     null,
-          teamId:      null,
-        }
-      : null;
-
-    drafts.push({
-      localId: nextLocalId(),
-      controlSource: "CSV",
-      controlNumber: cn,
-      description: desc,
-      requirementType: rawReq,
-      controlType: rawCtl,
-      scope: rawScope,
-      evidenceRequirement: cells[idx("evidence_requirement")] ?? "",
-      dueDate: has("due_date") ? (cells[idx("due_date")] ?? "") : "",
-      // Auditor POC / Process Owner / Team require database IDs — not supported via CSV.
-      ownerId: null,
-      teamId: null,
-      auditorId: null,
-      population: pop,
-      // Caller (handleFileChange) overwrites this based on whether the
-      // target framework's catalog is currently empty.
-      pushToFramework: false,
-    });
-  }
-  if (drafts.length === 0) return "No valid rows found in CSV.";
-  return drafts;
+  const rows = parseControlCsv(text);
+  if (typeof rows === "string") return rows;
+  return rows.map((r) => ({
+    localId: nextLocalId(),
+    controlSource: "CSV" as const,
+    controlNumber: r.controlNumber,
+    description: r.description,
+    requirementType: r.requirementType,
+    controlType: r.controlType,
+    scope: r.scope,
+    evidenceRequirement: r.evidenceRequirement,
+    dueDate: r.dueDate,
+    ownerId: null,
+    teamId: null,
+    auditorId: null,
+    population: r.population ? { ...r.population, ownerId: null, teamId: null } : null,
+    // Caller (handleFileChange) overwrites this based on whether the
+    // target framework's catalog is currently empty.
+    pushToFramework: false,
+  }));
 }
 
 // ── Population details dialog ─────────────────────────────────────────────────
@@ -477,11 +429,25 @@ interface EditableControlsTableProps {
   // Lifts the "due date in the past" warning when the audit period has
   // already ended (a retrospective engagement).
   allowPastDueDate: boolean;
+  // Page lives in the parent so "Add Row" can move to the page holding the new row.
+  page: number;
+  onPageChange: (page: number) => void;
 }
 
-function EditableControlsTable({ drafts, onChange, users, auditorCandidates, teams, showPushColumn, allowPastDueDate }: EditableControlsTableProps): JSX.Element {
+// Mounting every row at once is expensive (each row has ~14 MUI inputs), and a
+// CSV upload can add hundreds. Only the current page of rows is rendered.
+const EDITABLE_ROWS_PER_PAGE = 25;
+
+function EditableControlsTable({ drafts, onChange, users, auditorCandidates, teams, showPushColumn, allowPastDueDate, page, onPageChange }: EditableControlsTableProps): JSX.Element {
   const [populationDialogId, setPopulationDialogId] = useState<string | null>(null);
   const dialogDraft = drafts.find((d) => d.localId === populationDialogId);
+  // Clamp so removing the last row of the last page does not leave an empty page.
+  const lastPage = Math.max(0, Math.ceil(drafts.length / EDITABLE_ROWS_PER_PAGE) - 1);
+  const currentPage = Math.min(page, lastPage);
+  const visibleDrafts = drafts.slice(
+    currentPage * EDITABLE_ROWS_PER_PAGE,
+    (currentPage + 1) * EDITABLE_ROWS_PER_PAGE,
+  );
 
   function update<K extends keyof DraftControl>(localId: string, key: K, val: DraftControl[K]) {
     onChange(drafts.map((d) => (d.localId === localId ? { ...d, [key]: val } : d)));
@@ -568,7 +534,7 @@ function EditableControlsTable({ drafts, onChange, users, auditorCandidates, tea
               </TableCell>
             </TableRow>
           )}
-          {drafts.map((d) => (
+          {visibleDrafts.map((d) => (
             <TableRow key={d.localId}>
               {/* Control # */}
               <TableCell>
@@ -792,6 +758,16 @@ function EditableControlsTable({ drafts, onChange, users, auditorCandidates, tea
         </TableBody>
       </Table>
     </TableContainer>
+    {drafts.length > EDITABLE_ROWS_PER_PAGE && (
+      <TablePagination
+        component="div"
+        count={drafts.length}
+        page={currentPage}
+        rowsPerPage={EDITABLE_ROWS_PER_PAGE}
+        rowsPerPageOptions={[EDITABLE_ROWS_PER_PAGE]}
+        onPageChange={(_, p) => onPageChange(p)}
+      />
+    )}
     </Paper>
 
     {/* Population details dialog — rendered outside the table to avoid z-index issues */}
@@ -1336,6 +1312,7 @@ function Step2Controls({
   const auditorCandidates = auditorCandidatesData ?? [];
   const teams = teamsData ?? [];
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [tablePage, setTablePage] = useState(0);
   // Tracks which auditId we've already seeded into drafts, so that a
   // background refetch of sourceControlsData never overwrites user edits.
   const seededForAuditId = useRef<number | null>(null);
@@ -1775,7 +1752,11 @@ function Step2Controls({
               <Button
                 size="small"
                 startIcon={<Plus size={14} />}
-                onClick={() => onDraftsChange([...drafts, blankDraft(catalogEmpty, catalogEmpty)])}
+                onClick={() => {
+                  onDraftsChange([...drafts, blankDraft(catalogEmpty, catalogEmpty)]);
+                  // Show the new row: jump to the last page, which now holds it.
+                  setTablePage(Math.floor(drafts.length / EDITABLE_ROWS_PER_PAGE));
+                }}
                 sx={{ textTransform: "none" }}
               >
                 Add Row
@@ -1790,6 +1771,8 @@ function Step2Controls({
             teams={teams}
             showPushColumn={topSource === "framework"}
             allowPastDueDate={periodEnd.length > 0 && periodEnd < todayUtcDateOnlyString()}
+            page={tablePage}
+            onPageChange={setTablePage}
           />
         </Box>
       )}

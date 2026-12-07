@@ -20,6 +20,7 @@ import { Navigate } from "react-router";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import {
   useAmplifyAdminAccess,
+  useAmplifyCanAdminAccess,
   useAmplifyPointsAccess,
   useAmplifyReviewAccess,
   type AmplifyAccess,
@@ -67,4 +68,9 @@ export function AmplifyPointsRoute({ children }: { children: ReactNode }): JSX.E
 /** Closes Amplify Admin to everyone `useAmplifyAdminAccess` refuses. */
 export function AmplifyAdminRoute({ children }: { children: ReactNode }): JSX.Element | null {
   return <AmplifyGrantGate access={useAmplifyAdminAccess()}>{children}</AmplifyGrantGate>;
+}
+
+/** Closes Past Leaderboards to everyone amplify-api doesn't grant `CAN_ADMIN`. */
+export function AmplifyCanAdminRoute({ children }: { children: ReactNode }): JSX.Element | null {
+  return <AmplifyGrantGate access={useAmplifyCanAdminAccess()}>{children}</AmplifyGrantGate>;
 }

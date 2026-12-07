@@ -17,11 +17,13 @@
 // Every Engagement App read, one hook per screen's data.
 
 import { useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useRef } from "react";
 import { authedGet } from "@api/http";
 import { httpRetry } from "@api/errors";
 import { engagementServiceUrls as urls, type EngagementQueryParams } from "@config/apiConfig";
 import { foldIdentityError } from "@hooks/useAsgardeoSub";
 import { useEngagementBasis } from "./engagementBasis";
+import { givePreparingUp, isPreparing, PREPARING_GIVE_UP_MS } from "./engagementHttp";
 import * as DM from "./dashboardMappers";
 import * as M from "./engagementMappers";
 import { SEARCH_MIN_CHARS } from "../model/searchLinks";
@@ -30,18 +32,27 @@ import type * as V from "./engagementTypes";
 import type * as W from "./engagementWire";
 
 const MINUTE = 60 * 1000;
+/** How long an answer nobody is looking at is kept, so a page opened again within it shows at once. */
+const CACHE_TIME = 30 * MINUTE;
+/** How long an answer counts as fresh unless a hook says otherwise: a page opened again within it does not ask again. */
+const FRESH_TIME = MINUTE / 2;
+
+/** How often a report that is still being prepared is asked for again. */
+const PREPARING_POLL_MS = 5000;
 
 /** One GET against the Engagement App Backend, keyed by `parts`, mapped by `select`. */
-function useEngagementGet<TWire, TView>(
+export function useEngagementGet<TWire, TView>(
   parts: readonly unknown[],
   url: string,
   select: (wire: TWire) => TView,
   {
     enabled = true,
-    staleTime = 0,
+    staleTime = FRESH_TIME,
     keepPrevious = false,
     persist,
     expectForbidden = false,
+    pollWhilePreparing = false,
+    pollWhile,
   }: {
     enabled?: boolean;
     staleTime?: number;
@@ -50,13 +61,31 @@ function useEngagementGet<TWire, TView>(
     persist?: { readonly name: string; readonly keep: (wire: TWire) => TWire | undefined };
     /** A 403 is a normal answer here (the card is hidden), so it must not make the app re-ask /user-info. */
     expectForbidden?: boolean;
+    /** Ask again every few seconds while the answer is "preparing", for up to 15 minutes. */
+    pollWhilePreparing?: boolean;
+    /** Ask again every 30 seconds while the answer says something is still being prepared (an allocation's budget step), for up to 15 minutes. */
+    pollWhile?: (wire: TWire) => boolean;
   } = {},
 ): UseQueryResult<TView, Error> {
   const { getToken, ready, key, sub, subState, retryIdentity } = useEngagementBasis();
+  const preparingSince = useRef<{ url: string; at: number } | null>(null);
+  // When `pollWhile` first said yes, so a row that stays unfinished does not keep the page asking for as long as it is open.
+  const pollingSince = useRef<number | null>(null);
   const query = useQuery<TWire, Error, TView>({
     queryKey: key(...parts),
     queryFn: async () => {
-      const wire = await authedGet<TWire>(url, await getToken());
+      let wire: TWire;
+      try {
+        wire = await authedGet<TWire>(url, await getToken());
+      } catch (error) {
+        if (pollWhilePreparing && isPreparing(error)) {
+          const since = preparingSince.current?.url === url ? preparingSince.current.at : Date.now();
+          preparingSince.current = { url, at: since };
+          if (Date.now() - since >= PREPARING_GIVE_UP_MS) givePreparingUp(error);
+        } else preparingSince.current = null;
+        throw error;
+      }
+      preparingSince.current = null;
       if (persist) {
         const kept = persist.keep(wire);
         if (kept !== undefined) writeSessionCache(persist.name, sub, kept);
@@ -69,9 +98,21 @@ function useEngagementGet<TWire, TView>(
     staleTime,
     initialData: persist ? () => readSessionCache<TWire>(persist.name, sub) : undefined,
     initialDataUpdatedAt: 0,
-    // The app's client does not refetch on mount by default, but a copy from a reload (never fetched, so updated at 0) must be asked again.
-    refetchOnMount: persist ? (query) => query.state.dataUpdatedAt === 0 : undefined,
-    retry: httpRetry,
+    // The app's client does not refetch on mount, so a page opened again would show what it last held. Here it shows that at once and
+    // asks again quietly once the answer is older than `staleTime` (a copy from a reload is updated at 0, so always). A change made in
+    // the app still asks again at once: mutations invalidate what they affect.
+    refetchOnMount: true,
+    gcTime: CACHE_TIME,
+    retry: pollWhilePreparing ? (count, error) => !isPreparing(error) && httpRetry(count, error) : httpRetry,
+    refetchInterval: (q) => {
+      if (pollWhilePreparing && isPreparing(q.state.error)) return PREPARING_POLL_MS;
+      if (q.state.data === undefined || !pollWhile?.(q.state.data)) {
+        pollingSince.current = null;
+        return false;
+      }
+      pollingSince.current ??= Date.now();
+      return Date.now() - pollingSince.current >= PREPARING_GIVE_UP_MS ? false : 30_000;
+    },
     // Keep the previous result (its total, for the pager) while the next page loads, the table showing a skeleton meanwhile; never another subject's rows (key[1] is the subject).
     placeholderData: keepPrevious ? (previous, previousQuery) => (previousQuery?.queryKey[1] === sub ? previous : undefined) : undefined,
   });
@@ -96,6 +137,7 @@ export const useEngagementSearch = (q: string, limit: number, enabled = true) =>
   return useEngagementGet(["search", text, limit], urls.search(text, limit), M.searchResults, {
     enabled: enabled && text.length >= SEARCH_MIN_CHARS,
     staleTime: MINUTE,
+    keepPrevious: true,
   });
 };
 
@@ -168,7 +210,9 @@ export function useDashboardSectionGroups(groups: readonly (readonly string[])[]
       queryFn: async () => authedGet<W.WDashboard>(urls.dashboardSections(sections), await getToken()),
       select: M.dashboard,
       enabled: ready && Boolean(enabled[i]) && sections.length > 0,
-      staleTime: 0,
+      staleTime: FRESH_TIME,
+      refetchOnMount: true,
+      gcTime: CACHE_TIME,
       retry: httpRetry,
     })),
   }) as UseQueryResult<V.Dashboard, Error>[];
@@ -176,13 +220,19 @@ export function useDashboardSectionGroups(groups: readonly (readonly string[])[]
 
 /** Travel Costs: one summary query for every cost widget. Keeps the last answer on screen while a new range or filter loads. */
 export const useTravelCosts = (params: EngagementQueryParams, enabled = true) =>
-  useEngagementGet(["dashboard", "travel-costs", params], urls.travelCosts(params), DM.travelCosts, { enabled, staleTime: MINUTE, keepPrevious: true });
+  useEngagementGet(["dashboard", "travel-costs", params], urls.travelCosts(params), DM.travelCosts, {
+    enabled,
+    staleTime: MINUTE,
+    keepPrevious: true,
+    pollWhilePreparing: true,
+  });
 
 export const useTravelCostTransactions = (params: EngagementQueryParams, enabled = true) =>
   useEngagementGet(["dashboard", "travel-cost-transactions", params], urls.travelCostTransactions(params), DM.costTransactions, {
     enabled,
     staleTime: MINUTE,
     keepPrevious: true,
+    pollWhilePreparing: true,
   });
 
 export const useAllocationsToday = (params: EngagementQueryParams, enabled = true) =>
@@ -208,7 +258,11 @@ export const useEngagementFacets = (segment: string, enabled = true) =>
   );
 
 export const useEngagement = (id: string | undefined) =>
-  useEngagementGet(["engagements", "one", id], urls.engagement(id ?? ""), M.engagementDetail, { enabled: Boolean(id) });
+  useEngagementGet(["engagements", "one", id], urls.engagement(id ?? ""), M.engagementDetail, {
+    enabled: Boolean(id),
+    // A confirmed allocation's budget step runs just after the save: look again until no row says Preparing.
+    pollWhile: (w) => (w.allocations ?? []).some((a) => a.budget?.state === "Preparing"),
+  });
 
 // ---------------------------------------------------------------- allocations
 
@@ -216,6 +270,8 @@ export const useAllocations = (params: EngagementQueryParams, enabled = true) =>
   useEngagementGet(["allocations", params], urls.allocations(params), pageOf((a: W.WAllocationWithEngagement) => M.allocation(a)), {
     enabled,
     keepPrevious: true,
+    // A confirmed allocation's budget step runs just after the save: look again until no row says Preparing.
+    pollWhile: (w) => w.items.some((a) => a.budget?.state === "Preparing"),
   });
 
 /** The Allocate page's timeline: people by email, or by business unit / department / team. */
@@ -267,7 +323,7 @@ export const useTripExpenses = (jobNumber: string, enabled = true) =>
 
 /** The cost so far of a travel request. A 403 or 404 is not retried: the card is then hidden. */
 export const useJobCostSummary = (jobNumber: string, enabled = true) =>
-  useEngagementGet(["travel-requests", "cost-summary", jobNumber], urls.jobCostSummary(jobNumber), DM.jobCostSummary, { enabled, expectForbidden: true });
+  useEngagementGet(["travel-requests", "cost-summary", jobNumber], urls.jobCostSummary(jobNumber), DM.jobCostSummary, { enabled, expectForbidden: true, pollWhilePreparing: true });
 
 export const useTripPayments = (jobNumber: string, enabled = true) =>
   useEngagementGet(["travel-requests", "payments", jobNumber], urls.tripPayments(jobNumber), M.tripPayments, { enabled });
@@ -291,14 +347,16 @@ export const useSyncFailures = (params: EngagementQueryParams = {}, enabled = tr
 export const useConsultantReport = (params: EngagementQueryParams, enabled: boolean) =>
   useEngagementGet(["reports", "consultant-allocations", params], urls.report("consultant-allocations", params), items(M.consultantRow), {
     enabled,
+    keepPrevious: true,
   });
 
 export const useInvoiceReport = (params: EngagementQueryParams, enabled: boolean) =>
-  useEngagementGet(["reports", "invoices", params], urls.report("invoices", params), (w: W.WPage<W.WInvoice>) => w.items.map(M.invoice), { enabled });
+  useEngagementGet(["reports", "invoices", params], urls.report("invoices", params), (w: W.WPage<W.WInvoice>) => w.items.map(M.invoice), { enabled, keepPrevious: true });
 
 export const usePaymentReport = (params: EngagementQueryParams, enabled: boolean) =>
   useEngagementGet(["reports", "per-diem-payments", params], urls.report("per-diem-payments", params), (w: W.WPage<W.WPerDiemPayment>) => w.items.map(M.payment), {
     enabled,
+    keepPrevious: true,
   });
 
 // ---------------------------------------------------------------- visas and documents
@@ -350,6 +408,7 @@ export const useMyAllocations = (params: EngagementQueryParams, enabled = true) 
   useEngagementGet(["me", "allocations", params], urls.myAllocations(params), pageOf((a: W.WAllocationWithEngagement) => M.allocation(a)), {
     enabled,
     keepPrevious: true,
+    pollWhile: (w) => w.items.some((a) => a.budget?.state === "Preparing"),
   });
 
 export const useMyOverview = (enabled = true) =>

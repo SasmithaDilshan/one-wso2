@@ -24,6 +24,7 @@ import {
   DEFAULT_FILTERS,
   DEFAULT_SORT,
   PAGE_SIZE,
+  activeFilterCount,
   buildSearchPayload,
   clearDependentFilters,
   filterKeyOf,
@@ -98,15 +99,17 @@ function TeamRoster({ viewerEmail }: { viewerEmail: string | undefined }) {
     return () => clearTimeout(id);
   }, [searchInput, searchProblem]);
 
-  // The page is derived, not reset. Changing anything in the key drops to 1.
-  const filterKey = filterKeyOf({ filters: applied, searchQuery, sort, pageSize: PAGE_SIZE });
+  // The page is derived, not reset. Changing anything in the key — the page
+  // size included — drops to 1.
+  const [pageSize, setPageSize] = useState<number>(PAGE_SIZE);
+  const filterKey = filterKeyOf({ filters: applied, searchQuery, sort, pageSize });
   const [paging, setPaging] = useState({ key: filterKey, page: 1 });
   const page = paging.key === filterKey ? paging.page : 1;
   const setPage = (next: number) => setPaging({ key: filterKey, page: next });
 
   const reference = useOrgReference(selection, referenceWanted);
 
-  const payload = buildSearchPayload({ filters: applied, searchQuery, sort, page });
+  const payload = buildSearchPayload({ filters: applied, searchQuery, sort, page, pageSize });
   const list = useTeamSearch(payload);
 
   // A second, unfiltered count so "Total" means the size of the team rather
@@ -114,6 +117,7 @@ function TeamRoster({ viewerEmail }: { viewerEmail: string | undefined }) {
   // the source app's frozen chip actually showed. Only asked for when something
   // is filtering, and only one row deep since only the count is wanted.
   const filtering = hasAnyFilter(applied, searchQuery);
+  const searchOnly = activeFilterCount(applied) === 0 && searchQuery.trim().length > 0;
   const baseline = useTeamSearch(
     buildSearchPayload({ filters: DEFAULT_FILTERS, searchQuery: "", sort: DEFAULT_SORT, page: 1, pageSize: 1 }),
     filtering,
@@ -131,8 +135,8 @@ function TeamRoster({ viewerEmail }: { viewerEmail: string | undefined }) {
   // reports every edit upward so the dependent lists narrow while you type, and
   // `selection` is what `useOrgReference` above is keyed on — so closing without
   // applying used to leave those lists filtered by choices that were thrown
-  // away. Reopening then showed an empty Business Unit beside a Team list still
-  // restricted to it, reading as "Nothing under the selected Business Unit"
+  // away. Reopening then showed an empty Business unit beside a Team list still
+  // restricted to it, reading as "Nothing under the selected business unit"
   // with nothing selected and no way to widen it again.
   const closeFilters = () => {
     setSelection(toSelection(applied));
@@ -149,6 +153,13 @@ function TeamRoster({ viewerEmail }: { viewerEmail: string | undefined }) {
     setApplied(DEFAULT_FILTERS);
     setSelection(toSelection(DEFAULT_FILTERS));
     // Deliberately keeps the search text, matching the source.
+  };
+
+  // Both halves at once, so the list is unfiltered on the next paint rather
+  // than after the debounce.
+  const clearSearch = () => {
+    setSearchInput("");
+    setSearchQuery("");
   };
 
   const onSort = (field: SortableField) => {
@@ -177,6 +188,7 @@ function TeamRoster({ viewerEmail }: { viewerEmail: string | undefined }) {
         filtered={filtering ? list.data?.totalCount : undefined}
         isTotalLoading={filtering ? baseline.isLoading : list.isLoading}
         onSearchChange={setSearchInput}
+        onClearSearch={clearSearch}
         onToggleDirectReports={(value) => applyFilters({ ...applied, directReports: value })}
         onOpenFilters={() => {
           setReferenceWanted(true);
@@ -198,13 +210,16 @@ function TeamRoster({ viewerEmail }: { viewerEmail: string | undefined }) {
           viewerEmail={viewerEmail}
           total={list.data?.totalCount ?? 0}
           page={page}
-          pageSize={PAGE_SIZE}
+          pageSize={pageSize}
           sort={sort}
           isFetching={list.isFetching}
           hasFilters={filtering}
+          searchOnly={searchOnly}
           onSort={onSort}
           onPageChange={setPage}
+          onPageSizeChange={setPageSize}
           onClearFilters={clearFilters}
+          onClearSearch={clearSearch}
         />
       )}
 

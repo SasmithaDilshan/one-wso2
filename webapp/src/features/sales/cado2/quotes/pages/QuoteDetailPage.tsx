@@ -419,6 +419,7 @@ export default function QuoteDetailPage(): JSX.Element {
             sheet={sheet}
             header={{
               eyebrow: `${q.quoteNumber ?? "Draft"} · Version ${v.versionNumber}`,
+              owner: q.ownerEmail,
               status: (
                 <Stack direction="row" spacing={1} alignItems="center">
                   {/* The version shown: the latest, or an older one in view mode. */}

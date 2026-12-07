@@ -15,9 +15,10 @@
 // under the License.
 
 import type { ReactNode } from "react";
-import { Avatar, Box, Chip, Typography } from "@wso2/oxygen-ui";
+import { Box, Chip, Typography } from "@wso2/oxygen-ui";
 import type { Par360ReviewStatus } from "../api/types";
 import type { FeedbackKind } from "../util/par360Feedback";
+import ParPersonAvatar from "./ParPersonAvatar";
 
 // Rows of people in the 360° feedback screens: who you asked, who asked you,
 // and what you've given.
@@ -26,11 +27,14 @@ export function PersonRow({
   email,
   note,
   kind,
+  thumbnail,
   children,
 }: {
   name?: string | null;
   email: string;
   note?: string | null;
+  /** Their photo, when there is one. */
+  thumbnail?: string;
   /** Which kind of feedback the row is about, as a chip after the name. */
   kind?: FeedbackKind;
   children: ReactNode;
@@ -38,7 +42,9 @@ export function PersonRow({
   const display = name ?? email;
   return (
     <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 1.25 }}>
-      <Avatar sx={{ width: 32, height: 32, fontSize: 14 }}>{display.charAt(0).toUpperCase()}</Avatar>
+      <ParPersonAvatar src={thumbnail} sx={{ width: 32, height: 32, fontSize: 14 }}>
+        {display.charAt(0).toUpperCase()}
+      </ParPersonAvatar>
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0 }}>
           <Typography variant="body2" sx={{ fontWeight: 500 }} noWrap>

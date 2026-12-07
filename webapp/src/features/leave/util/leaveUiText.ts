@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import type { LeaveType } from "../api/leaveTypes";
+import { locationKey, type LeaveType } from "../api/leaveTypes";
 import { CANCEL_WINDOW_DAYS } from "./franceLeave";
 
 // User-visible copy, transcribed from the leave-app.
@@ -26,7 +26,12 @@ import { CANCEL_WINDOW_DAYS } from "./franceLeave";
 // ended up reworded and 17 missing.
 //
 // Nothing here is invented. A string that the source does not have is a
-// question, not something to write.
+// question, not something to write. Two exceptions are One WSO2's own:
+// - the UK leave types (Adoption, Shared Parental, Parental Bereavement), which
+//   mirror the leave backend's policy.bal;
+// - the article in SUBMIT_CONFIRMATION.body. The source always writes "a"
+//   (GeneralLeave.tsx:224); articleFor picks "a" or "an" for every type, so it
+//   reads "an Other Authorized", "an Annual / Earned" and "an RTT".
 
 /**
  * The caption beside Submit, telling the user who will read their comment —
@@ -178,6 +183,19 @@ export const REPORT_VALIDATION_MESSAGE = {
   endBeforeStart: "End date must be after start date",
 } as const;
 
+// Letters whose spoken name starts with a vowel sound: "ef", "ar", "es" and so on.
+const VOWEL_SOUND_LETTERS = /^[AEFHILMNORSX]/;
+
+/**
+ * "a" or "an" before a leave label, by how it is said: "an Adoption", "a Casual".
+ * An abbreviation such as RTT is read letter by letter ("ar-tee-tee"), so it
+ * goes by the sound of its first letter's name: "an RTT".
+ */
+export function articleFor(label: string): "a" | "an" {
+  if (/^[A-Z]{2,}\b/.test(label)) return VOWEL_SOUND_LETTERS.test(label) ? "an" : "a";
+  return /^[aeiou]/i.test(label) ? "an" : "a";
+}
+
 /** The confirmation before a leave is posted — `GeneralLeave.tsx:222-229`. */
 export const SUBMIT_CONFIRMATION = {
   title: "Do you want to submit this leave?",
@@ -198,7 +216,7 @@ export const SUBMIT_CONFIRMATION = {
     dateRange: string;
     portionLabel: string;
   }): string =>
-    `This will submit a ${args.leaveLabel} request for ${args.workingDays} working day` +
+    `This will submit ${articleFor(args.leaveLabel)} ${args.leaveLabel} request for ${args.workingDays} working day` +
     `${args.workingDays !== 1 ? "s" : ""} (${args.dateRange}, ${args.portionLabel}).`,
 } as const;
 
@@ -223,9 +241,10 @@ export const LEAVE_TOOLTIP: Partial<Record<LeaveType, string>> = {
   sick: "Sick Leave",
 };
 
-// `types/types.ts:93-106`. Twelve labels for nine types, because four of them
-// are named differently depending on where the employee sits: `casual` is
-// "Casual/Annual" in Sri Lanka, "Casual" in India and "Casual Leave" in Spain.
+// `types/types.ts:93-106`, plus the three UK labels, which are One WSO2's own.
+// Some types are named differently depending on where the employee sits:
+// `casual` is "Casual/Annual" in Sri Lanka, "Casual" in India and "Casual
+// Leave" in Spain.
 // Collapsing them to one label each — which the port had done — renames leave
 // for three of the four locations.
 const LEAVE_LABEL = {
@@ -241,6 +260,9 @@ const LEAVE_LABEL = {
   SPAIN_CASUAL: "Casual Leave",
   INDIA_ANNUAL: "Annual / Earned",
   INDIA_CASUAL: "Casual",
+  ADOPTION: "Adoption",
+  SHARED_PARENTAL: "Shared Parental",
+  PARENTAL_BEREAVEMENT: "Parental Bereavement",
 } as const;
 
 /** Shown in every location — `LeaveSelection.tsx:51-55`. */
@@ -251,7 +273,10 @@ const COMMON_LABELS: Partial<Record<LeaveType, string>> = {
   sabbatical: LEAVE_LABEL.SABBATICAL,
 };
 
-/** Per-location, from `LeaveSelection.tsx:57-109`. */
+/**
+ * Per-location, from `LeaveSelection.tsx:57-109`. The UK entry is One WSO2's
+ * own and mirrors the leave backend's policy.bal.
+ */
 const LOCATION_LABELS: Record<string, Partial<Record<LeaveType, string>>> = {
   "Sri Lanka": { casual: LEAVE_LABEL.CASUAL },
   India: {
@@ -269,6 +294,13 @@ const LOCATION_LABELS: Record<string, Partial<Record<LeaveType, string>>> = {
     casual: LEAVE_LABEL.SPAIN_CASUAL,
     sick: LEAVE_LABEL.SICK,
   },
+  // Keyed by the HRIS location value — keep in step with LOCATION_LEAVE_TYPES.
+  UK: {
+    casual: LEAVE_LABEL.CASUAL,
+    adoption: LEAVE_LABEL.ADOPTION,
+    shared_parental: LEAVE_LABEL.SHARED_PARENTAL,
+    parental_bereavement: LEAVE_LABEL.PARENTAL_BEREAVEMENT,
+  },
 };
 
 /**
@@ -279,7 +311,8 @@ const LOCATION_LABELS: Record<string, Partial<Record<LeaveType, string>>> = {
  * offered outside its own location still has a name rather than a blank.
  */
 export function leaveTypeLabel(location: string | null | undefined, type: LeaveType): string {
-  const forLocation = (location ? LOCATION_LABELS[location] : undefined) ?? LOCATION_LABELS["Sri Lanka"];
+  const key = locationKey(location);
+  const forLocation = (key ? LOCATION_LABELS[key] : undefined) ?? LOCATION_LABELS["Sri Lanka"];
   return forLocation[type] ?? COMMON_LABELS[type] ?? GENERIC_LABEL[type];
 }
 
@@ -301,6 +334,9 @@ export const GENERIC_LABEL: Record<LeaveType, string> = {
   rtt: LEAVE_LABEL.RTT,
   compassionate: "Compassionate",
   other_authorized: "Other Authorized",
+  adoption: LEAVE_LABEL.ADOPTION,
+  shared_parental: LEAVE_LABEL.SHARED_PARENTAL,
+  parental_bereavement: LEAVE_LABEL.PARENTAL_BEREAVEMENT,
 };
 
 // ---------------------------------------------------------------------------

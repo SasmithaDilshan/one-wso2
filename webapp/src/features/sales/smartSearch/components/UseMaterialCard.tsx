@@ -81,7 +81,7 @@ export default function UseMaterialCard({ groups, query }: UseMaterialCardProps)
   const [purpose, setPurpose] = useState("");
   // The text last copied; "Copied" shows only while it is still what the box says.
   const [copiedText, setCopiedText] = useState<string | null>(null);
-  // The results the message is written from: the first few that have a Pitstop id.
+  // The results the message is written from: the first few that have a Flight Deck id.
   const written = groups.filter((group) => group.documentId !== "").slice(0, MAX_COMPOSE_SOURCES);
   const canWrite = written.length > 0;
 

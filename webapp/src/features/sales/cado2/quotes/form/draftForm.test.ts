@@ -16,6 +16,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { DraftResponse } from "@features/sales/cado2/quotes/api/quoteTypes";
+import { ready } from "@features/sales/cado2/quotes/testing/fixtures";
 import {
   addressFrom,
   commissionProblem,
@@ -182,6 +183,19 @@ function filled(): DraftFormValues {
 }
 
 describe("toDraftInput", () => {
+  // D186: "See Special Terms" in place of a number of days, both ways.
+  it("sends and reads See Special Terms payment terms", () => {
+    const input = toDraftInput({ ...filled(), netTermsDays: "SPECIAL_TERMS" });
+    expect(input.paymentTermsSpecial).toBe(true);
+    expect(input.netTermsDays).toBeUndefined();
+    expect(toDraftInput({ ...filled(), netTermsDays: "90" })).toMatchObject({ netTermsDays: 90, paymentTermsSpecial: false });
+
+    const special = { ...ready, version: { ...ready.version, netTermsDays: null, paymentTermsSpecial: true } };
+    expect(fromVersion(special).netTermsDays).toBe("SPECIAL_TERMS");
+    const ninety = { ...ready, version: { ...ready.version, netTermsDays: 90 } };
+    expect(fromVersion(ninety).netTermsDays).toBe("90");
+  });
+
   it("sends the Overview's primary tick, a setting of the quote (D68)", () => {
     expect(toDraftInput({ ...emptyDraftForm(), isPrimary: true }).isPrimary).toBe(true);
     expect(toDraftInput(emptyDraftForm()).isPrimary).toBe(false);

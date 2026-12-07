@@ -17,7 +17,6 @@
 import { useState, type HTMLAttributes, type Key } from "react";
 import {
   Autocomplete,
-  Avatar,
   Box,
   Button,
   Dialog,
@@ -33,6 +32,7 @@ import { useNotifications } from "@context/notifications/NotificationsContext";
 import { useLeaveEmployees } from "@features/leave/api/useLeaveData";
 import { useSyncEmployee } from "../api/useParMutations";
 import { useParLeadEmployees } from "../api/useLeadHistory";
+import ParPersonAvatar from "./ParPersonAvatar";
 import type { ParCycle } from "../api/types";
 
 type SyncOption = { name: string; workEmail: string; thumbnail?: string };
@@ -114,7 +114,9 @@ export default function ParSyncEmployeeDialog({
               const { key, ...rest } = props as HTMLAttributes<HTMLLIElement> & { key?: Key };
               return (
                 <Box component="li" key={key} {...rest} sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-                  <Avatar src={option.thumbnail} sx={{ height: "2.2rem", width: "2.2rem" }} />
+                  <ParPersonAvatar src={option.thumbnail} sx={{ height: "2.2rem", width: "2.2rem" }}>
+                    {option.name.charAt(0).toUpperCase()}
+                  </ParPersonAvatar>
                   <Box>
                     <Typography variant="body2">{option.name}</Typography>
                     <Typography variant="caption" color="text.secondary">

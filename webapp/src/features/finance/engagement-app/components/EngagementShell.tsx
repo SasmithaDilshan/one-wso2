@@ -21,7 +21,7 @@ import { BriefcaseBusinessIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { NothingHere, PageTitle } from "@components/perspective-landing/PerspectiveLanding";
 import { isEngagementAppBackendConfigured } from "@config/apiConfig";
-import { useEngagementUserInfo } from "../api/useEngagementUserInfo";
+import { useBudgetGoLiveRefresh, useEngagementUserInfo } from "../api/useEngagementUserInfo";
 import { useRefreshAccessOnForbidden } from "../api/useRefreshAccessOnForbidden";
 import { engagementAccess, type EngagementAccess } from "../model/engagementAccess";
 import { engagementPaths } from "../engagementPaths";
@@ -36,6 +36,8 @@ const NAME = "Engagement App";
 export default function EngagementShell({ area }: { area: "finance" | "me" }): JSX.Element {
   const info = useEngagementUserInfo();
   useRefreshAccessOnForbidden();
+  // Once for the whole app: the screens switch when budget approval starts, without a reload.
+  useBudgetGoLiveRefresh(info.data?.budgets, info.refetch);
 
   if (!isEngagementAppBackendConfigured()) {
     return (

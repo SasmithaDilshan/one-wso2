@@ -48,12 +48,13 @@ export default function QuoteSheet({
       {/* Who it's for is in the page header (quote page and wizard), not here (C1, 2026-10-14). */}
       <DealSection sheet={sheet} />
       <ProductsSection sheet={sheet} onOpenMatrix={onOpenMatrix} />
+      {/* Next to the discounts it explains, not at the bottom (D188): Deal Desk reads both together. */}
+      {showJustification ? <JustificationSection sheet={sheet} /> : null}
       <DealFiguresSection sheet={sheet} />
       <ScheduleSection sheet={sheet} />
       <TermsSection sheet={sheet} specialSlot={writing?.special} />
       <LegalSection sheet={sheet} writing={writing} />
       <AddressesSection sheet={sheet} />
-      {showJustification ? <JustificationSection sheet={sheet} /> : null}
     </Stack>
   );
 }

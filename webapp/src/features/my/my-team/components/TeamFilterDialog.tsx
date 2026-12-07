@@ -38,8 +38,8 @@ import {
 // The filter dialog.
 //
 // It owns a DRAFT and nothing else reaches the query until Apply. The draft is
-// seeded once, at mount — the parent mounts this only while open and keys it on
-// the applied filters, so there is no effect that could re-seed it mid-edit.
+// seeded once, at mount — the parent mounts this only while open, with no
+// `key`, so there is no effect or remount that could re-seed it mid-edit.
 // The source app re-seeded whenever the applied filters changed identity, which
 // silently discarded work in progress.
 //
@@ -65,20 +65,20 @@ const ORG_FILTERS: readonly {
   /** Shown in the help text when the parent narrows this list. */
   narrowedBy?: string;
 }[] = [
-  { key: "businessUnitId", label: "Business Unit", options: (r) => r.businessUnits },
-  { key: "teamId", label: "Team", options: (r) => r.teams, narrowedBy: "Business Unit" },
-  { key: "subTeamId", label: "Sub Team", options: (r) => r.subTeams, narrowedBy: "Team" },
-  { key: "unitId", label: "Unit", options: (r) => r.units, narrowedBy: "Sub Team" },
-  { key: "careerFunctionId", label: "Career Function", options: (r) => r.careerFunctions },
+  { key: "businessUnitId", label: "Business unit", options: (r) => r.businessUnits },
+  { key: "teamId", label: "Team", options: (r) => r.teams, narrowedBy: "Business unit" },
+  { key: "subTeamId", label: "Sub team", options: (r) => r.subTeams, narrowedBy: "Team" },
+  { key: "unitId", label: "Unit", options: (r) => r.units, narrowedBy: "Sub team" },
+  { key: "careerFunctionId", label: "Career function", options: (r) => r.careerFunctions },
   {
     key: "designationId",
     label: "Designation",
     options: (r) => r.designations,
-    narrowedBy: "Career Function",
+    narrowedBy: "Career function",
   },
   { key: "companyId", label: "Company", options: (r) => r.companies },
   { key: "officeId", label: "Office", options: (r) => r.offices, narrowedBy: "Company" },
-  { key: "employmentTypeId", label: "Employment Type", options: (r) => r.employmentTypes },
+  { key: "employmentTypeId", label: "Employment type", options: (r) => r.employmentTypes },
 ];
 
 export default function TeamFilterDialog({
@@ -137,7 +137,7 @@ export default function TeamFilterDialog({
                 onChange={(_, next) => update(f.key, next ? next.id : null)}
                 loading={reference.isLoading}
                 noOptionsText={
-                  f.narrowedBy ? `Nothing under the selected ${f.narrowedBy}` : "No options"
+                  f.narrowedBy ? `Nothing under the selected ${f.narrowedBy.toLowerCase()}` : "No options"
                 }
                 renderInput={(p) => <TextField {...p} label={f.label} />}
               />

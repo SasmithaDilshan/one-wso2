@@ -25,8 +25,8 @@ import { BankingGridToolbar } from "./BankingGridToolbar";
 // (BankAccount[]) — this is the one shared piece, per the spec's own
 // rationale for bundling these two tabs into one ticket. Each caller
 // supplies its own column set (they overlap but aren't identical: Report
-// adds Branch Name and a detail set it hides by default, Employee
-// Operations adds a Status chip and a per-row action) — see
+// adds Branch Name and Created On plus a detail set it hides by default,
+// Employee Operations adds a Status chip and a per-row action) — see
 // bankAccountsColumns.ts for the shared ones.
 //
 // A DataGrid rather than a plain table, for the toolbar above it: these

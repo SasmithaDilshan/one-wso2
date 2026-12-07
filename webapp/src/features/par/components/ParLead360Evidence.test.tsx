@@ -18,6 +18,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import type { Review360Responses } from "../api/review360Types";
 
+// The employee directory, where photos come from.
+vi.mock("@features/leave/api/useLeaveData", () => ({
+  useLeaveEmployees: () => ({ data: DIRECTORY, isLoading: false, isError: false }),
+}));
+const DIRECTORY = [{ workEmail: "r1@example.com", employeeThumbnail: "https://photos.test/r1.jpg" }];
+
 let data: Review360Responses;
 vi.mock("../api/useReview360", () => ({
   useReviewResponses: () => ({ data, isLoading: false, isError: false, refetch: vi.fn() }),
@@ -59,11 +65,15 @@ beforeEach(() => {
 });
 
 describe("ParLead360Evidence", () => {
-  it("below 3, shows nothing of the feedback: no responses, index or averages", () => {
+  it("below 3, shows the responses but not the index or averages", () => {
     render(<ParLead360Evidence parCycleId={2} employeeEmail="gina@example.com" threeSixtyDeadline={OPEN} />);
-    expect(screen.getByText("The 360° feedback shows after 3 or more submissions.")).toBeInTheDocument();
-    expect(screen.queryByText("Reviewer 1")).not.toBeInTheDocument();
+    expect(screen.getByText("The 360° index shows after 3 or more submissions.")).toBeInTheDocument();
+    expect(screen.getByText("Reviewer 1")).toBeInTheDocument();
+    expect(screen.getByText("Reviewer 2")).toBeInTheDocument();
     expect(screen.queryByText("360° index")).not.toBeInTheDocument();
+    // A reviewer's photo, or their initial for one the directory has none for.
+    expect(document.querySelector('img[src="https://photos.test/r1.jpg"]')).toBeInTheDocument();
+    expect(document.querySelectorAll("img")).toHaveLength(1);
   });
 
   it("from 3, shows the index beside the team average", () => {
@@ -74,25 +84,40 @@ describe("ParLead360Evidence", () => {
     expect(screen.queryByText(/shows after 3/)).not.toBeInTheDocument();
   });
 
+  it("beside the rating, compares the index with the team's", () => {
+    data = responses(3, true);
+    render(<ParLead360Guidance parCycleId={2} employeeEmail="gina@example.com" threeSixtyDeadline={OPEN} />);
+    expect(screen.getByText(/across 2 members/)).toBeInTheDocument();
+  });
+
+  it("without the team average, which an additional lead doesn't get, shows the index alone", () => {
+    data = { ...responses(3, true), teamIndex: undefined, teamMembersWithResponses: undefined };
+    render(<ParLead360Guidance parCycleId={2} employeeEmail="gina@example.com" threeSixtyDeadline={OPEN} />);
+    expect(screen.getByText(/from 3 responses/)).toBeInTheDocument();
+    expect(screen.queryByText(/across/)).not.toBeInTheDocument();
+  });
+
   it("beside the rating, says when the index will show", () => {
     data = responses(1, false);
     render(<ParLead360Guidance parCycleId={2} employeeEmail="gina@example.com" threeSixtyDeadline={OPEN} />);
     expect(screen.getByText("The 360° index shows after 3 or more submissions.")).toBeInTheDocument();
   });
 
-  it("once the 360° deadline has passed with fewer than 3, says there's none this cycle, not when it will show", () => {
+  it("once the 360° deadline has passed with fewer than 3, says there's no index this cycle, and keeps the responses", () => {
+    render(<ParLead360Evidence parCycleId={2} employeeEmail="gina@example.com" threeSixtyDeadline={PASSED} />);
+    expect(
+      screen.getByText("Fewer than 3 people submitted by the 360° deadline, so there's no 360° index this cycle."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/shows after 3/)).not.toBeInTheDocument();
+    expect(screen.getByText("Reviewer 1")).toBeInTheDocument();
+  });
+
+  it("says there's no 360° feedback when no one submitted by the 360° deadline", () => {
+    data = responses(0, false);
     render(<ParLead360Evidence parCycleId={2} employeeEmail="gina@example.com" threeSixtyDeadline={PASSED} />);
     expect(
       screen.getByText("Fewer than 3 people submitted by the 360° deadline, so there's no 360° feedback this cycle."),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/shows after 3/)).not.toBeInTheDocument();
-    expect(screen.queryByText("Reviewer 1")).not.toBeInTheDocument();
-  });
-
-  it("says the same when no one submitted by the 360° deadline", () => {
-    data = responses(0, false);
-    render(<ParLead360Evidence parCycleId={2} employeeEmail="gina@example.com" threeSixtyDeadline={PASSED} />);
-    expect(screen.getByText(/^Fewer than 3 people submitted by the 360° deadline/)).toBeInTheDocument();
     expect(screen.queryByText("No one has submitted yet.")).not.toBeInTheDocument();
   });
 

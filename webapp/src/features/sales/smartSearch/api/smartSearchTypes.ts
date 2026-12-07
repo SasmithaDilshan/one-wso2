@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-// What the Pitstop backend's GET /smart-search returns. Only the fields the Library reads are
+// What the Flight Deck backend's GET /smart-search returns. Only the fields the Library reads are
 // declared; the backend sends more, and the response is passed through untouched.
 
 /** One matching passage of one document. */
@@ -26,7 +26,7 @@ export interface SmartSearchSource {
   page: number | null;
   /** Closeness to the question, 0 to 1. */
   similarityScore: number;
-  /** The Pitstop content id, as text. */
+  /** The Flight Deck content id, as text. */
   documentId: string;
   /** What `page` counts: "Page", "Slide", "Sheet", "Section" or "Moment". */
   unitLabel: string;
@@ -40,14 +40,14 @@ export interface SmartSearchSource {
   nativeLink: string;
 }
 
-/** The Pitstop content item behind a result. */
+/** The Flight Deck content item behind a result. */
 export interface SmartSearchContent {
   contentId: number;
   /** The item's title. */
   description: string;
   note?: string;
   tags?: string[];
-  /** When it was added to Pitstop, as "YYYY-MM-DD HH:MM:SS.ffffff" in UTC. */
+  /** When it was added to Flight Deck, as "YYYY-MM-DD HH:MM:SS.ffffff" in UTC. */
   createdOn: string;
   /** When an admin last verified it, in the same format. Missing on older backends, and null when never set. */
   lastVerifiedOn?: string | null;
@@ -70,7 +70,7 @@ export type ComposeIntent = "email" | "chat" | "plain" | "explain" | "custom";
 export interface ComposeResponse {
   /** The message, as plain text. */
   text: string;
-  /** The Pitstop content ids of the results it was written from, best match first. */
+  /** The Flight Deck content ids of the results it was written from, best match first. */
   documentIds: string[];
   /** An email's subject line, when one was written; the text then does not repeat it. */
   subject?: string | null;

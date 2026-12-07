@@ -17,7 +17,6 @@
 import { useEffect, useState } from "react";
 import {
   Alert,
-  Avatar,
   Box,
   Button,
   Chip,
@@ -40,6 +39,7 @@ import { isDeadlinePassed as checkDeadlinePassed } from "../util/parDeadline";
 import { formatShortDate } from "../util/parDate";
 import ParRichTextField from "./ParRichTextField";
 import { ParCommentView, ParQuestionText } from "./ParContent";
+import ParPersonAvatar from "./ParPersonAvatar";
 
 // par-app's own copy for the panel intro — config/constant.ts's
 // parUiText.ThreeSixtyReviewPanelDescription.
@@ -178,11 +178,9 @@ export default function Par360ReviewDialog({
         ) : finalized ? (
           <Stack spacing={2.5} sx={{ mt: 0.5 }}>
             <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-              <Avatar
-                src={employee?.employeeThumbnail || undefined}
-                slotProps={{ img: { referrerPolicy: "no-referrer" } }}
-                sx={{ width: 56, height: 56 }}
-              />
+              <ParPersonAvatar src={employee?.employeeThumbnail || undefined} sx={{ width: 56, height: 56 }}>
+                {(employee ? employeeDisplayName(employee) : employeeEmail).charAt(0).toUpperCase()}
+              </ParPersonAvatar>
               <Box sx={{ minWidth: 0 }}>
                 <Typography sx={{ fontWeight: 600 }}>{employee ? employeeDisplayName(employee) : employeeEmail}</Typography>
                 <Typography variant="body2" color="text.secondary">

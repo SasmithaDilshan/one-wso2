@@ -188,7 +188,8 @@ export interface DraftFormValues {
   partnerCommissionByYear: string[];
   lines: LineValue[];
   // Step 3
-  netTermsDays: "" | "30" | "45" | "60";
+  /** Days, or "See Special Terms" (D186). */
+  netTermsDays: "" | PaymentTermsChoice;
   poNumber: string;
   specialTermsEnabled: boolean;
   specialTerms: string;
@@ -687,7 +688,7 @@ export function fromVersion(res: DraftResponse): DraftFormValues {
       salesPrice: l.salesPrice && Number(l.salesPrice) !== Number(l.unitPrice) ? plainDecimal(l.salesPrice) : "",
       key: `saved-${l.id}`,
     })),
-    netTermsDays: (["30", "45", "60"] as const).find((n) => String(v.netTermsDays) === n) ?? "",
+    netTermsDays: v.paymentTermsSpecial ? "SPECIAL_TERMS" : (PAYMENT_TERMS_DAYS.find((n) => String(v.netTermsDays) === n) ?? ""),
     poNumber: v.poNumber ?? "",
     specialTermsEnabled: v.specialTerms.enabled,
     specialTerms: v.specialTerms.text ?? "",
@@ -851,7 +852,8 @@ export function toDraftInput(v: DraftFormValues, expectedUpdatedAt?: string): Dr
     ...termInput(v),
     partnerCommissionPercent: isPartnerLed(v) && v.partnerCommissionByYear.length === 0 ? opt(v.partnerCommissionPercent) : undefined,
     partnerCommissionByYear: commissionByYearInput(v),
-    netTermsDays: v.netTermsDays ? Number(v.netTermsDays) : undefined,
+    netTermsDays: v.netTermsDays && v.netTermsDays !== "SPECIAL_TERMS" ? Number(v.netTermsDays) : undefined,
+    paymentTermsSpecial: v.netTermsDays === "SPECIAL_TERMS",
     specialTerms: {
       enabled: v.specialTermsEnabled,
       // Rich text (2026-10-24), cleaned; the editor's empty value is none.
@@ -1045,6 +1047,16 @@ export function changedText(at: string, by: string | null): string {
 }
 
 /** The billing choice, in the same words everywhere (D85), the order form included. */
+/** The payment terms offered (D186 added 90 days and "See Special Terms"). */
+export const PAYMENT_TERMS_DAYS = ["30", "45", "60", "90"] as const;
+export type PaymentTermsChoice = (typeof PAYMENT_TERMS_DAYS)[number] | "SPECIAL_TERMS";
+
+/** "Net 45", "See Special Terms" (D186), or "" while not chosen. */
+export function paymentTermsLabel(days: number | null | undefined, special: boolean | undefined): string {
+  if (special) return "See Special Terms";
+  return days ? `Net ${days}` : "";
+}
+
 export const BILLING_LABEL: Record<BillingFrequency, string> = {
   MONTHLY: "Monthly in Advance",
   QUARTERLY: "Quarterly in Advance",

@@ -25,15 +25,17 @@ const access = vi.hoisted(() => ({
   review: { hasAccess: false, isResolving: false, retry: () => undefined } as Access,
   points: { hasAccess: false, isResolving: false, retry: () => undefined } as Access,
   admin: { hasAccess: false, isResolving: false, retry: () => undefined } as Access,
+  canAdmin: { hasAccess: false, isResolving: false, retry: () => undefined } as Access,
 }));
 
 vi.mock("@features/amplify/api/useAmplifyEditorAccess", () => ({
   useAmplifyReviewAccess: () => access.review,
   useAmplifyPointsAccess: () => access.points,
   useAmplifyAdminAccess: () => access.admin,
+  useAmplifyCanAdminAccess: () => access.canAdmin,
 }));
 
-import { AmplifyAdminRoute, AmplifyPointsRoute, AmplifyReviewRoute } from "./AmplifyGrantRoute";
+import { AmplifyAdminRoute, AmplifyCanAdminRoute, AmplifyPointsRoute, AmplifyReviewRoute } from "./AmplifyGrantRoute";
 
 const closed = (): Access => ({ hasAccess: false, isResolving: false, error: undefined, retry: () => undefined });
 
@@ -41,12 +43,14 @@ beforeEach(() => {
   access.review = closed();
   access.points = closed();
   access.admin = closed();
+  access.canAdmin = closed();
 });
 
 const guards = [
   ["Review own posts", "review", AmplifyReviewRoute, "/amplify/review"],
   ["Points & corrections", "points", AmplifyPointsRoute, "/amplify/points"],
   ["Amplify Admin", "admin", AmplifyAdminRoute, "/amplify/admin"],
+  ["Past Leaderboards", "canAdmin", AmplifyCanAdminRoute, "/amplify/past-leaderboards"],
 ] as const;
 
 function renderAt(Guard: (p: { children: ReactNode }) => ReactNode, path: string) {
@@ -94,7 +98,7 @@ describe.each(guards)("%s route", (_name, key, Guard, path) => {
   });
 
   it("isn't opened by another screen's grant", () => {
-    for (const other of ["review", "points", "admin"] as const) if (other !== key) access[other].hasAccess = true;
+    for (const other of ["review", "points", "admin", "canAdmin"] as const) if (other !== key) access[other].hasAccess = true;
     renderAt(Guard, path);
     expect(screen.queryByText("the screen")).toBeNull();
   });

@@ -17,9 +17,7 @@
 import { useState } from "react";
 import {
   Alert,
-  Autocomplete,
   Button,
-  Chip,
   Dialog,
   DialogActions,
   DialogContent,
@@ -30,14 +28,17 @@ import {
   Typography,
 } from "@wso2/oxygen-ui";
 import { describeError } from "@api/errors";
-import { isPreviewEnabled } from "@config/previewFeatures";
 import ParDateField from "./ParDateField";
+import { dayAfter } from "../util/parDate";
 import ParRatingSettingsFields from "./ParRatingSettingsFields";
+import ParDepartmentSettingsFields from "./ParDepartmentSettingsFields";
 import ConfirmationDialog, { type ConfirmationContent } from "@components/confirmation-dialog/ConfirmationDialog";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useParGlobalConfig } from "../api/useParAdmin";
 import { useCreateParCycle } from "../api/useParMutations";
-import type { ParCycleCreate } from "../api/types";
+import type { DepartmentDeadline, ParCycleCreate } from "../api/types";
+import { departmentDeadlinesProblem } from "../util/parDepartments";
+import { dateOrderProblems } from "../util/parDateOrder";
 import {
   allRatings,
   ratingSettingsFrom,
@@ -68,7 +69,7 @@ const EMPTY_FORM = {
   parEmployeeDeadline: "",
   parThreeSixtyRatingDeadline: "",
   parLeadDeadline: "",
-  parSpecialRatingDeadline: "",
+  parLeadHardDeadline: "",
   parF2FDeadline: "",
 };
 
@@ -79,9 +80,9 @@ const EMPTY_FORM = {
 // parEvaluationStartDate is always today, but still goes out on the wire since
 // ParCycleCreate requires it.
 //
-// Where `par2` is on, every cycle is a PAR 2.0 cycle: People Ops set its
-// ratings and their rules, and the two questions and the 360° rating list
-// (cycles without the PAR 2.0 forms) aren't asked.
+// Every cycle is a PAR 2.0 cycle: PAR admins set its ratings and their rules,
+// the departments that need no evidence, and any department's own self-review
+// deadline.
 export default function ParCycleCreationDialog({
   open,
   onClose,
@@ -95,13 +96,10 @@ export default function ParCycleCreationDialog({
   const globalConfig = useParGlobalConfig(open);
   const createCycle = useCreateParCycle();
   const [form, setForm] = useState(EMPTY_FORM);
-  const [ratings, setRatings] = useState<string[]>([]);
-  const [reviewRatings, setReviewRatings] = useState<string[]>([]);
-  const [employeeQuestion, setEmployeeQuestion] = useState("");
-  const [reviewQuestion, setReviewQuestion] = useState("");
   const [ratingSettings, setRatingSettings] = useState<RatingSettings>(ratingSettingsFrom(undefined));
+  const [noEvidence, setNoEvidence] = useState<string[]>([]);
+  const [departmentDeadlines, setDepartmentDeadlines] = useState<DepartmentDeadline[]>([]);
   const [ratingsSeeded, setRatingsSeeded] = useState(false);
-  const par2 = isPreviewEnabled("par2");
   const [confirmContent, setConfirmContent] = useState<ConfirmationContent | null>(null);
 
   // globalConfig only resolves once the dialog is open and the request
@@ -109,11 +107,8 @@ export default function ParCycleCreationDialog({
   // than on every render (which would stomp anything the admin already typed).
   if (globalConfig.isSuccess && !ratingsSeeded) {
     setRatingsSeeded(true);
-    setRatings(globalConfig.data.parRatings);
-    setReviewRatings(globalConfig.data.threeSixtyReviewRatings);
-    setEmployeeQuestion(globalConfig.data.employeeParQuestion);
-    setReviewQuestion(globalConfig.data.threeSixtyReviewQuestion);
     setRatingSettings(ratingSettingsFrom(globalConfig.data));
+    setNoEvidence(globalConfig.data.evidenceExemptDepartments ?? []);
   }
 
   const today = todayDateOnly();
@@ -122,16 +117,23 @@ export default function ParCycleCreationDialog({
 
   const resetAndClose = (created: boolean) => {
     setForm(EMPTY_FORM);
-    setRatings([]);
-    setReviewRatings([]);
-    setEmployeeQuestion("");
-    setReviewQuestion("");
     setRatingSettings(ratingSettingsFrom(undefined));
+    setNoEvidence([]);
+    setDepartmentDeadlines([]);
     setRatingsSeeded(false);
     onClose(created);
   };
 
   const set = (field: keyof typeof form) => (value: string) => setForm((f) => ({ ...f, [field]: value }));
+
+  const deadlinesProblem = departmentDeadlinesProblem(departmentDeadlines, {
+    evaluationStart: evalStart,
+    evaluationEnd: form.parEvaluationEndDate,
+    leadDeadline: form.parLeadDeadline,
+  });
+
+  // A PAR 2.0 cycle's dates follow one order, each after the one before (as the backend checks them).
+  const order = dateOrderProblems(form);
 
   const isValid =
     form.parCycleName.trim() &&
@@ -143,11 +145,13 @@ export default function ParCycleCreationDialog({
     form.parThreeSixtyRatingDeadline &&
     form.parLeadDeadline &&
     form.parLeadDeadline > form.parEmployeeDeadline &&
-    form.parSpecialRatingDeadline &&
     form.parF2FDeadline &&
-    (par2
-      ? ratingsSeeded && ratingSettingsProblem(ratingSettings) === null
-      : employeeQuestion.trim() && reviewQuestion.trim() && ratings.length > 0 && reviewRatings.length > 0);
+    ratingsSeeded &&
+    ratingSettingsProblem(ratingSettings) === null &&
+    deadlinesProblem === null &&
+    Object.keys(order).length === 0 &&
+    form.parLeadHardDeadline > form.parLeadDeadline &&
+    form.parLeadHardDeadline <= form.parEvaluationEndDate;
 
   const buildPayload = (): ParCycleCreate => ({
     parCycleName: form.parCycleName.trim(),
@@ -158,17 +162,16 @@ export default function ParCycleCreationDialog({
     parEmployeeDeadline: form.parEmployeeDeadline,
     parThreeSixtyRatingDeadline: form.parThreeSixtyRatingDeadline,
     parLeadDeadline: form.parLeadDeadline,
-    parSpecialRatingDeadline: form.parSpecialRatingDeadline,
+    parLeadHardDeadline: form.parLeadHardDeadline,
+    // The Top 5%/20% deadline is the lead deadline, which the backend sets anyway.
+    parSpecialRatingDeadline: form.parLeadDeadline,
     parF2FDeadline: form.parF2FDeadline,
-    parCycleConfigurations: par2
-      ? ratingSettings
-      : {
-          employeeParQuestion: employeeQuestion.trim(),
-          threeSixtyReviewQuestion: reviewQuestion.trim(),
-          parRatings: ratings,
-          threeSixtyReviewRatings: reviewRatings,
-        },
-    ...(par2 ? { par2Forms: true } : {}),
+    parCycleConfigurations: {
+      ...ratingSettings,
+      evidenceExemptDepartments: noEvidence,
+      departmentEmployeeDeadlines: departmentDeadlines,
+    },
+    par2Forms: true,
   });
 
   const handleSubmit = () => {
@@ -180,25 +183,6 @@ export default function ParCycleCreationDialog({
       },
     });
   };
-
-  const ratingsField = (label: string, value: string[], setValue: (v: string[]) => void, ariaLabel: string) => (
-    <Autocomplete
-      multiple
-      freeSolo
-      options={[]}
-      value={value}
-      onChange={(_e, newValue) => setValue(newValue as string[])}
-      renderTags={(tagValue, getTagProps) =>
-        tagValue.map((option, index) => {
-          const { key, ...tagProps } = getTagProps({ index });
-          return (
-            <Chip key={key} variant="outlined" label={option} {...tagProps} />
-          );
-        })
-      }
-      renderInput={(params) => <TextField {...params} label={label} size="small" aria-label={ariaLabel} />}
-    />
-  );
 
   return (
     <>
@@ -234,11 +218,14 @@ export default function ParCycleCreationDialog({
                 value={form.parCycleEndDate}
                 min={form.parCycleStartDate || undefined}
                 disabled={!form.parCycleStartDate}
-                error={Boolean(form.parCycleEndDate) && form.parCycleEndDate <= form.parCycleStartDate}
+                error={
+                  (Boolean(form.parCycleEndDate) && form.parCycleEndDate <= form.parCycleStartDate) ||
+                  Boolean(order.parCycleEndDate)
+                }
                 helperText={
                   form.parCycleEndDate && form.parCycleEndDate <= form.parCycleStartDate
                     ? "Must be later than the cycle start date"
-                    : undefined
+                    : order.parCycleEndDate
                 }
                 onChange={set("parCycleEndDate")}
               />
@@ -250,6 +237,8 @@ export default function ParCycleCreationDialog({
                 ariaLabel="PAR evaluation closing date"
                 value={form.parEvaluationEndDate}
                 min={tomorrow}
+                error={Boolean(order.parEvaluationEndDate)}
+                helperText={order.parEvaluationEndDate}
                 onChange={set("parEvaluationEndDate")}
               />
             </Grid>
@@ -274,6 +263,8 @@ export default function ParCycleCreationDialog({
                 min={tomorrow}
                 max={form.parEvaluationEndDate || undefined}
                 disabled={!form.parEvaluationEndDate}
+                error={Boolean(order.parThreeSixtyRatingDeadline)}
+                helperText={order.parThreeSixtyRatingDeadline}
                 onChange={set("parThreeSixtyRatingDeadline")}
               />
             </Grid>
@@ -286,25 +277,39 @@ export default function ParCycleCreationDialog({
                 min={form.parEmployeeDeadline || tomorrow}
                 max={form.parEvaluationEndDate || undefined}
                 disabled={!form.parEvaluationEndDate}
-                error={Boolean(form.parLeadDeadline) && Boolean(form.parEmployeeDeadline) && form.parLeadDeadline <= form.parEmployeeDeadline}
+                error={
+                  (Boolean(form.parLeadDeadline) &&
+                    Boolean(form.parEmployeeDeadline) &&
+                    form.parLeadDeadline <= form.parEmployeeDeadline) ||
+                  Boolean(order.parLeadDeadline)
+                }
                 helperText={
                   form.parLeadDeadline && form.parEmployeeDeadline && form.parLeadDeadline <= form.parEmployeeDeadline
                     ? "Must be later than the employee PAR deadline"
-                    : undefined
+                    : order.parLeadDeadline
                 }
                 onChange={set("parLeadDeadline")}
               />
             </Grid>
             <Grid size={{ xs: 12, sm: 6 }}>
               <ParDateField
-                label="Top 5%/20% rating submission"
+                label="Hard lead deadline"
                 fullWidth
-                ariaLabel="Top 5%/20% rating submission"
-                value={form.parSpecialRatingDeadline}
-                min={tomorrow}
+                ariaLabel="Hard lead deadline"
+                value={form.parLeadHardDeadline}
+                min={form.parLeadDeadline ? dayAfter(form.parLeadDeadline) : tomorrow}
                 max={form.parEvaluationEndDate || undefined}
-                disabled={!form.parEvaluationEndDate}
-                onChange={set("parSpecialRatingDeadline")}
+                disabled={!form.parLeadDeadline}
+                error={
+                  (Boolean(form.parLeadHardDeadline) && form.parLeadHardDeadline <= form.parLeadDeadline) ||
+                  Boolean(order.parLeadHardDeadline)
+                }
+                helperText={
+                  form.parLeadHardDeadline && form.parLeadHardDeadline <= form.parLeadDeadline
+                    ? "Must be later than the lead's feedback deadline"
+                    : order.parLeadHardDeadline
+                }
+                onChange={set("parLeadHardDeadline")}
               />
             </Grid>
             <Grid size={{ xs: 12, sm: 6 }}>
@@ -316,79 +321,56 @@ export default function ParCycleCreationDialog({
                 min={tomorrow}
                 max={form.parEvaluationEndDate || undefined}
                 disabled={!form.parEvaluationEndDate}
+                error={Boolean(order.parF2FDeadline)}
+                helperText={order.parF2FDeadline}
                 onChange={set("parF2FDeadline")}
               />
             </Grid>
 
-            {par2 ? (
+            <Grid size={12}>
+              <Typography variant="body2" color="text.secondary">
+                Leadership 360° runs with this cycle, from when you open it until its 360° deadline.
+              </Typography>
+            </Grid>
+            {ratingsSeeded ? (
               <>
-                {isPreviewEnabled("leadership360") && (
+                <Grid size={12} sx={{ mt: 1 }}>
+                  <ParRatingSettingsFields
+                    value={ratingSettings}
+                    onChange={setRatingSettings}
+                    suggestions={globalConfig.data ? allRatings(ratingSettingsFrom(globalConfig.data)) : []}
+                  />
+                </Grid>
+                <Grid size={12} sx={{ mt: 1 }}>
+                  <ParDepartmentSettingsFields
+                    evidenceRating={ratingSettings.evidenceEnabledRating}
+                    noEvidence={noEvidence}
+                    onNoEvidenceChange={setNoEvidence}
+                    deadlines={departmentDeadlines}
+                    onDeadlinesChange={setDepartmentDeadlines}
+                    dates={{ min: tomorrow, max: form.parEvaluationEndDate || undefined }}
+                  />
+                </Grid>
+                {deadlinesProblem && (
                   <Grid size={12}>
-                    <Typography variant="body2" color="text.secondary">
-                      Leadership 360° runs with this cycle, from when you open it until its 360° deadline.
+                    <Typography variant="caption" color="error">
+                      {deadlinesProblem}
                     </Typography>
                   </Grid>
                 )}
-                {ratingsSeeded ? (
-                  <Grid size={12} sx={{ mt: 1 }}>
-                    <ParRatingSettingsFields
-                      value={ratingSettings}
-                      onChange={setRatingSettings}
-                      suggestions={globalConfig.data ? allRatings(ratingSettingsFrom(globalConfig.data)) : []}
-                    />
-                  </Grid>
-                ) : (
-                  globalConfig.isError && (
-                    <Grid size={12}>
-                      <ErrorNotice
-                        error={globalConfig.error}
-                        onRetry={() => globalConfig.refetch()}
-                        retrying={globalConfig.isFetching}
-                      >
-                        Couldn't load the global PAR configurations.
-                      </ErrorNotice>
-                    </Grid>
-                  )
-                )}
               </>
             ) : (
-              <>
+              globalConfig.isError && (
                 <Grid size={12}>
-                  <Typography variant="subtitle2" sx={{ mt: 1 }}>
-                    Cycle configuration
-                  </Typography>
+                  <ErrorNotice
+                    error={globalConfig.error}
+                    onRetry={() => globalConfig.refetch()}
+                    retrying={globalConfig.isFetching}
+                  >
+                    Couldn't load the global PAR configurations.
+                  </ErrorNotice>
                 </Grid>
-                <Grid size={12}>
-                  <TextField
-                    label="Employee PAR question"
-                    size="small"
-                    fullWidth
-                    multiline
-                    minRows={3}
-                    aria-label="Employee PAR question"
-                    value={employeeQuestion}
-                    onChange={(e) => setEmployeeQuestion(e.target.value)}
-                  />
-                </Grid>
-                <Grid size={12}>
-                  <TextField
-                    label="360° feedback question"
-                    size="small"
-                    fullWidth
-                    multiline
-                    minRows={3}
-                    aria-label="360 feedback question"
-                    value={reviewQuestion}
-                    onChange={(e) => setReviewQuestion(e.target.value)}
-                  />
-                </Grid>
-                <Grid size={{ xs: 12, sm: 6 }}>
-                  {ratingsField("PAR ratings", ratings, setRatings, "PAR ratings")}
-                </Grid>
-                <Grid size={{ xs: 12, sm: 6 }}>
-                  {ratingsField("360° feedback ratings", reviewRatings, setReviewRatings, "360 feedback ratings")}
-                </Grid>
-              </>
+              )
             )}
 
             {createCycle.isError && (

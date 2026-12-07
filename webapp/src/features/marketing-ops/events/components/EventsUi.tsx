@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import {
   Box,
   Button,
@@ -24,12 +24,18 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  TextField,
   Tooltip,
   Typography,
 } from "@wso2/oxygen-ui";
 import { ArrowLeft } from "@wso2/oxygen-ui-icons-react";
 import { STATUS_LABEL, type Status } from "../eventsTypes";
-import { primaryBtn, quietBtn, STATUS_STYLE } from "./eventsStyles";
+import { useCampaignCheck } from "../../api/useEvents";
+import { campaignLeadTypes, campaignUrlHint, type LeadTypeFit } from "../lib/campaignUrl";
+import { leadOwnerHint, sdrOwnerHint, type OwnerHint } from "../lib/owners";
+import { eventDateProblem, localToday } from "../lib/eventDate";
+import { campaignIdFrom } from "../rules/validate";
+import { fieldHint, fieldInput, primaryBtn, quietBtn, STATUS_STYLE } from "./eventsStyles";
 
 // Shared presentational pieces for the Events screens.
 //
@@ -88,6 +94,196 @@ export function ConfirmDialog({
         </Button>
       </DialogActions>
     </Dialog>
+  );
+}
+
+// ---- the campaign URL -----------------------------------------------------------
+
+/** The Salesforce campaign URL input, with the campaign ID read back (or the problem
+ *  named) on every keystroke. One component, so the three places it is entered agree. */
+export function CampaignUrlField({
+  value,
+  onChange,
+  disabled,
+  autoFocus,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+  autoFocus?: boolean;
+}) {
+  const campaignId = campaignIdFrom(value);
+  const check = useCampaignCheck(campaignId);
+  const hint = campaignUrlHint(value, { checking: check.isFetching, check: check.data });
+  const fit = campaignId && !check.isFetching ? campaignLeadTypes(check.data) : null;
+  return (
+    <>
+      <TextField
+        size="small"
+        fullWidth
+        sx={fieldInput}
+        placeholder="https://wso2.lightning.force.com/lightning/r/Campaign/…"
+        disabled={disabled}
+        autoFocus={autoFocus}
+        value={value}
+        error={hint.tone === "error"}
+        onChange={(e) => onChange(e.target.value)}
+        inputProps={{ "aria-label": "Salesforce campaign URL" }}
+      />
+      <Typography
+        sx={{
+          ...fieldHint,
+          ...(hint.tone === "error" ? { color: "error.main" } : hint.tone === "ok" ? { color: "success.main" } : {}),
+        }}
+      >
+        {hint.text}
+      </Typography>
+      {fit && <CampaignLeadTypes types={fit.types} warning={fit.warning} />}
+    </>
+  );
+}
+
+/** Which lead types the campaign takes, as soon as the link is in: a list whose type it
+ *  can't take stops at Review, so it is said here, before anything is uploaded. */
+function CampaignLeadTypes({ types, warning }: { types: LeadTypeFit[]; warning?: string }) {
+  return (
+    <Box sx={{ mt: 0.75 }}>
+      <Box
+        role="list"
+        aria-label="Lead types this campaign takes"
+        sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.5 }}
+      >
+        <Typography component="span" sx={{ fontSize: 11.5, color: "text.secondary", mr: 0.5 }}>
+          Takes
+        </Typography>
+        {types.map((t) => (
+          <Tooltip key={t.name} title={t.why ?? ""} disableHoverListener={!t.why}>
+            <Chip
+              role="listitem"
+              size="small"
+              variant="outlined"
+              color={t.supported ? "success" : "default"}
+              label={t.name}
+              aria-label={t.supported ? `${t.name}: yes` : `${t.name}: no. ${t.why}`}
+              sx={{
+                height: 20,
+                fontSize: 11,
+                ...(t.supported ? {} : { color: "text.disabled", textDecoration: "line-through" }),
+              }}
+            />
+          </Tooltip>
+        ))}
+      </Box>
+      {warning && (
+        <Typography sx={{ ...fieldHint, color: "warning.main" }} role="alert">
+          {warning}
+        </Typography>
+      )}
+    </Box>
+  );
+}
+
+/** The day the event ran. Required: it is every lead's opt-in timestamp and campaign
+ *  activity date in Salesforce. Today or earlier — a list is uploaded after the event. */
+export function EventDateField({
+  value,
+  onChange,
+  disabled,
+  autoFocus,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+  autoFocus?: boolean;
+}) {
+  // Empty is said plainly, not as an error: it is where every new form starts.
+  const problem = value.trim() ? eventDateProblem(value) : null;
+  return (
+    <>
+      <TextField
+        type="date"
+        size="small"
+        fullWidth
+        sx={fieldInput}
+        disabled={disabled}
+        autoFocus={autoFocus}
+        value={value}
+        error={Boolean(problem)}
+        onChange={(e) => onChange(e.target.value)}
+        inputProps={{ "aria-label": "Event date", max: localToday() }}
+      />
+      <Typography sx={{ ...fieldHint, ...(problem ? { color: "error.main" } : {}) }}>
+        {problem ?? "Required. The day the event ran: every lead's opt-in timestamp and campaign activity date."}
+      </Typography>
+    </>
+  );
+}
+
+/** Marks a required field. */
+export function Required() {
+  return (
+    <Box component="span" aria-hidden sx={{ color: "warning.main", ml: 0.25 }}>
+      *
+    </Box>
+  );
+}
+
+type OwnerFieldProps = {
+  value: string;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+  autoFocus?: boolean;
+  /** Announced as required to assistive technology; the asterisk beside the label is
+   *  hidden from it. */
+  required?: boolean;
+};
+
+/** The Lead Owner's email, with the rule shown as it is typed. */
+export function LeadOwnerField(props: OwnerFieldProps) {
+  return <OwnerEmailField {...props} hint={leadOwnerHint(props.value)} label="Lead Owner email" />;
+}
+
+/** The SDR owner's email (optional), with the rule shown as it is typed. */
+export function SdrOwnerField(props: OwnerFieldProps) {
+  return <OwnerEmailField {...props} hint={sdrOwnerHint(props.value)} label="SDR owner email" />;
+}
+
+function OwnerEmailField({
+  value,
+  onChange,
+  disabled,
+  autoFocus,
+  required,
+  hint,
+  label,
+}: OwnerFieldProps & { hint: OwnerHint; label: string }) {
+  // The hint is read with the field, so its rule or problem is heard on focus.
+  const hintId = useId();
+  return (
+    <>
+      <TextField
+        size="small"
+        fullWidth
+        sx={fieldInput}
+        type="email"
+        placeholder="name@wso2.com"
+        disabled={disabled}
+        autoFocus={autoFocus}
+        value={value}
+        error={hint.tone === "error"}
+        onChange={(e) => onChange(e.target.value)}
+        inputProps={{ "aria-label": label, "aria-describedby": hintId, "aria-required": required || undefined }}
+      />
+      <Typography
+        id={hintId}
+        sx={{
+          ...fieldHint,
+          ...(hint.tone === "error" ? { color: "error.main" } : hint.tone === "ok" ? { color: "success.main" } : {}),
+        }}
+      >
+        {hint.text}
+      </Typography>
+    </>
   );
 }
 

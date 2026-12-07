@@ -28,7 +28,7 @@ vi.mock("../api/usePar360", () => ({
 
 vi.mock("@features/leave/api/useLeaveData", () => ({
   useLeaveEmployees: () => ({
-    data: [{ workEmail: "ada@wso2.com", firstName: "Ada", lastName: "Lovelace" }],
+    data: [{ workEmail: "ada@example.com", firstName: "Ada", lastName: "Lovelace", employeeThumbnail: "https://photos.test/ada.jpg" }],
     isLoading: false,
   }),
 }));
@@ -41,7 +41,7 @@ function renderDialog() {
       open
       onClose={() => {}}
       parCycleId={1}
-      employeeEmail="ada@wso2.com"
+      employeeEmail="ada@example.com"
       reviewQuestion="Question"
       reviewRatings={["Satisfactory", "Excellent"]}
       reviewDeadline="2999-01-01"
@@ -52,12 +52,14 @@ function renderDialog() {
 describe("Par360ReviewDialog", () => {
   it("shows a shared review read-only, with only Close", () => {
     review = {
-      reviewerEmail: "me@wso2.com",
+      reviewerEmail: "me@example.com",
       reviewRating: "Satisfactory",
       reviewComment: encodeParComment("<p>Great work</p>"),
       reviewStatus: "SHARED",
     };
     renderDialog();
+    const photo = document.querySelector('img[src="https://photos.test/ada.jpg"]');
+    expect(photo!.closest(".MuiAvatar-root")).toHaveTextContent(/^A$/);
     expect(screen.getByText("Satisfactory")).toBeInTheDocument();
     expect(screen.getByText("Great work")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
@@ -68,7 +70,7 @@ describe("Par360ReviewDialog", () => {
 
   it("shows a declined review's reason without a rating", () => {
     review = {
-      reviewerEmail: "me@wso2.com",
+      reviewerEmail: "me@example.com",
       reviewComment: encodeParComment("<p>Not my area</p>"),
       reviewStatus: "REJECTED",
     };
@@ -79,7 +81,7 @@ describe("Par360ReviewDialog", () => {
   });
 
   it("keeps the edit actions for a draft", () => {
-    review = { reviewerEmail: "me@wso2.com", reviewStatus: "DRAFT" };
+    review = { reviewerEmail: "me@example.com", reviewStatus: "DRAFT" };
     renderDialog();
     expect(screen.getByRole("button", { name: "Save draft" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Share" })).toBeInTheDocument();

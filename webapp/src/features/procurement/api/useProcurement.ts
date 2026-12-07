@@ -22,13 +22,26 @@ import { useAccessToken } from "@hooks/useAccessToken";
 import { useAsgardeoUser } from "@hooks/useAsgardeoUser";
 import { saveBlob } from "@utils/saveFile";
 import { MIN_DIRECTORY_QUERY } from "../request-form/requestFormModel";
-import type { ApprovalDecisionInput, Attachment, Person, Priority, PurchaseRequestInput, RequestStatus } from "../types";
+import type {
+  ApprovalDecisionInput,
+  Attachment,
+  BudgetApproverChange,
+  BudgetApproverScopes,
+  BudgetChange,
+  NewReferenceOption,
+  OverrideInput,
+  Person,
+  Priority,
+  PurchaseRequestInput,
+  ReferenceOptionChange,
+  RequestStatus,
+} from "../types";
 import { createProcurementApi, isProcurementAvailable } from "./procurementApi";
 
 const REFERENCE_STALE_TIME = 5 * 60 * 1000;
 
 /** The signed-in user as a Person, once their id_token has been read. */
-function useSignedInPerson(): Person | undefined {
+export function useSignedInPerson(): Person | undefined {
   const { sub, email, displayName, ready } = useAsgardeoUser();
   return useMemo(
     () => (ready && sub && email ? { id: email, name: displayName ?? email, email } : undefined),
@@ -54,6 +67,27 @@ function useProcurementContext() {
 
 /** The cache is kept per user, so one account's answers are never served to another. `userId` is the signed-in email. */
 const root = (userId: string | undefined) => ["procurement", userId] as const;
+
+/** The Procurement API, as a change receives it. */
+type ProcurementApiClient = NonNullable<ReturnType<typeof useProcurementContext>["api"]>;
+
+/**
+ * Run a change through the API, then refresh the queries it affects.
+ *
+ * @param run - Makes the change
+ * @param affected - The query keys to refresh once the change has gone through, given the signed-in user's id
+ */
+function useProcurementChange<V>(
+  run: (api: ProcurementApiClient, variables: V) => Promise<unknown>,
+  affected: (userId: string | undefined) => readonly (readonly unknown[])[],
+) {
+  const { api, userId } = useProcurementContext();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (variables: V) => run(api!, variables),
+    onSuccess: () => Promise.all(affected(userId).map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
+  });
+}
 
 /** @param active - Whether to ask at all; the rail asks only while the Procurement perspective is open */
 export function useProcurementMe(active = true) {
@@ -185,6 +219,20 @@ export function useResubmitRequest(requestId: string) {
   });
 }
 
+/** Name another team lead for a request. Refreshes that request and the list. */
+export function useChangeTeamLead(requestId: string) {
+  const { api, userId } = useProcurementContext();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (email: string) => api!.changeTeamLead(requestId, email),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: [...root(userId), "request", requestId] }),
+        queryClient.invalidateQueries({ queryKey: [...root(userId), "requests"] }),
+      ]),
+  });
+}
+
 /** Withdraw a request. Refreshes that request and the list. */
 export function useCancelRequest(requestId: string) {
   const { api, userId } = useProcurementContext();
@@ -223,33 +271,118 @@ export function useDecideRequest(requestId: string) {
   });
 }
 
-export function useTeamQueue(filter: { status?: RequestStatus; priority?: Priority }) {
+/**
+ * @param filter.assignee - Only the requests assigned to this email
+ * @param active - Whether to ask yet; "Assigned to me" waits until the signed-in user's email is known
+ */
+export function useTeamQueue(filter: { status?: RequestStatus; priority?: Priority; assignee?: string }, active = true) {
   const { api, userId, enabled } = useProcurementContext();
   return useQuery({
-    queryKey: [...root(userId), "team-queue", filter.status ?? "all", filter.priority ?? "all"],
-    enabled,
+    queryKey: [...root(userId), "team-queue", filter.status ?? "all", filter.priority ?? "all", filter.assignee?.toLowerCase() ?? "anyone"],
+    enabled: enabled && active,
     retry: defaultQueryRetry,
     queryFn: () => api!.listTeamQueue(filter),
   });
 }
 
-/** Run a handling action on a request, then refresh that request and the queue. */
-function useHandlingAction<V>(requestId: string, run: (api: NonNullable<ReturnType<typeof useProcurementContext>["api"]>, variables: V) => Promise<unknown>) {
-  const { api, userId } = useProcurementContext();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (variables: V) => run(api!, variables),
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: [...root(userId), "request", requestId] }),
-        queryClient.invalidateQueries({ queryKey: [...root(userId), "team-queue"] }),
-      ]),
+/**
+ * The people a request can be assigned to.
+ *
+ * @param active - Whether to ask at all; only the page that assigns needs the team
+ */
+export function useProcurementTeam(active = true) {
+  const { api, userId, enabled } = useProcurementContext();
+  return useQuery({
+    queryKey: [...root(userId), "team-members"],
+    enabled: enabled && active,
+    staleTime: REFERENCE_STALE_TIME,
+    retry: defaultQueryRetry,
+    queryFn: () => api!.listTeamMembers(),
   });
+}
+
+/** Every budget approver, offered or not, for Settings. */
+export function useBudgetApproverSettings() {
+  const { api, userId, enabled } = useProcurementContext();
+  return useQuery({
+    queryKey: [...root(userId), "settings", "budget-approvers"],
+    enabled,
+    retry: defaultQueryRetry,
+    queryFn: () => api!.listBudgetApproverSettings(),
+  });
+}
+
+/** The queries a change to the budget approvers affects: Settings, and the approvers the form offers. */
+const budgetApproverQueries = (userId: string | undefined) =>
+  [[...root(userId), "settings", "budget-approvers"], [...root(userId), "budget-approvers"]] as const;
+
+/** Make an employee, by email, a budget approver. */
+export const useAddBudgetApprover = () =>
+  useProcurementChange<{ email: string; scopes: BudgetApproverScopes }>(
+    (api, { email, scopes }) => api.addBudgetApprover(email, scopes),
+    budgetApproverQueries,
+  );
+
+/** Change whether a budget approver is offered, and what they cover. */
+export const useChangeBudgetApprover = () =>
+  useProcurementChange<{ id: string; change: BudgetApproverChange }>(
+    (api, { id, change }) => api.changeBudgetApprover(id, change),
+    budgetApproverQueries,
+  );
+
+/** The options of every list of the form, offered or not, for Settings. */
+export function useReferenceSettings() {
+  const { api, userId, enabled } = useProcurementContext();
+  return useQuery({
+    queryKey: [...root(userId), "settings", "reference-data"],
+    enabled,
+    retry: defaultQueryRetry,
+    queryFn: () => api!.listReferenceSettings(),
+  });
+}
+
+/** The queries a change to an option affects: Settings, and the lists the form offers. */
+const referenceOptionQueries = (userId: string | undefined) =>
+  [[...root(userId), "settings", "reference-data"], [...root(userId), "lookups"]] as const;
+
+/** Add an option to a list of the form. */
+export const useAddReferenceOption = () =>
+  useProcurementChange<NewReferenceOption>((api, option) => api.addReferenceOption(option), referenceOptionQueries);
+
+/** Change an option's label and whether it is offered. */
+export const useChangeReferenceOption = () =>
+  useProcurementChange<{ id: string; change: ReferenceOptionChange }>(
+    (api, { id, change }) => api.changeReferenceOption(id, change),
+    referenceOptionQueries,
+  );
+
+/** Run a handling action on a request, then refresh that request and the queue. */
+function useHandlingAction<V>(requestId: string, run: (api: ProcurementApiClient, variables: V) => Promise<unknown>) {
+  return useProcurementChange<V>(run, (userId) => [
+    [...root(userId), "request", requestId],
+    [...root(userId), "team-queue"],
+  ]);
 }
 
 /** Assign to the signed-in user, or to the given email. */
 export const useAssignRequest = (requestId: string) =>
   useHandlingAction<string | undefined>(requestId, (api, email) => api.assignRequest(requestId, email));
+
+/** As a Procurement admin, confirm the approval of a request or reject it. */
+export const useOverrideRequest = (requestId: string) =>
+  useHandlingAction<OverrideInput>(requestId, (api, input) => api.overrideRequest(requestId, input));
+
+/** Replace the budget details of a request. */
+export const useChangeBudget = (requestId: string) =>
+  useHandlingAction<BudgetChange>(requestId, (api, change) => api.changeBudget(requestId, change));
+
+/** Add a collaborator, by email. */
+export const useAddCollaborator = (requestId: string) =>
+  useHandlingAction<string>(requestId, (api, email) => api.addCollaborator(requestId, email));
+
+/** Take a collaborator off, by email. */
+export const useRemoveCollaborator = (requestId: string) =>
+  useHandlingAction<string>(requestId, (api, email) => api.removeCollaborator(requestId, email));
 
 export const useUnassignRequest = (requestId: string) => useHandlingAction<void>(requestId, (api) => api.unassignRequest(requestId));
 

@@ -17,7 +17,7 @@
 import type { SmartSearchContent, SmartSearchResponse, SmartSearchSource } from "../api/smartSearchTypes";
 
 // Shaped like a real staging response for the question "wso2con" (text shortened): one deck, one
-// test PDF, a two-passage email, a web page and a prospectus, with the Pitstop item behind each.
+// test PDF, a two-passage email, a web page and a prospectus, with the Flight Deck item behind each.
 
 export const DECK_SOURCE: SmartSearchSource = {
   content:

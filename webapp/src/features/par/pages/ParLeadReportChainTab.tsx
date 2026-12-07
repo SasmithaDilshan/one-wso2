@@ -14,19 +14,14 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   Alert,
-  Avatar,
   Box,
   Breadcrumbs,
   Card,
   Chip,
   DataGrid,
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  Divider,
   FormControlLabel,
   IconButton,
   InputAdornment,
@@ -43,15 +38,16 @@ import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { describeError } from "@api/errors";
 import { useMeProfile } from "@features/my/api/useMeProfile";
 import { useNotifications } from "@context/notifications/NotificationsContext";
-import { useLeaveEmployees } from "@features/leave/api/useLeaveData";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { formatShortDate } from "../util/parDate";
 import { useActiveParCycle } from "../api/useParData";
 import { useParReportLevels } from "../api/useLeadReports";
 import { filterChainReports, isEmployeeALead } from "../util/parReportChain";
 import { calculateCycleActiveStep } from "../util/parCycleActiveStep";
-import ParCycleDatesStepper from "../components/ParCycleDatesStepper";
+import ParCycleDatesDialog from "../components/ParCycleDatesDialog";
 import ParStatusChip from "../components/ParStatusChip";
 import ParLeadReviewTabs from "../components/ParLeadReviewTabs";
+import ParPersonAvatar from "../components/ParPersonAvatar";
 import type { ParChainReport } from "../api/types";
 
 interface BreadcrumbEntry {
@@ -77,11 +73,7 @@ export default function ParLeadReportChainTab() {
   const reports = useParReportLevels(cycle?.parCycleId, currentEmail);
   const { showSuccess, showError } = useNotifications();
   // No org-wide employee directory of our own — reuses Leave's for avatars.
-  const thumbnails = useLeaveEmployees();
-  const thumbnailByEmail = useMemo(
-    () => new Map(thumbnails.data?.map((e) => [e.workEmail, e.employeeThumbnail]) ?? []),
-    [thumbnails.data],
-  );
+  const thumbnailOf = useEmployeeThumbnails();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [showLeadsOnly, setShowLeadsOnly] = useState(false);
@@ -149,11 +141,12 @@ export default function ParLeadReportChainTab() {
             }}
             sx={{ cursor: "pointer", display: "flex", alignItems: "center", width: "fit-content" }}
           >
-            <Avatar
-              src={thumbnailByEmail.get(params.row.parEmployeeEmail) || undefined}
-              slotProps={{ img: { referrerPolicy: "no-referrer" } }}
+            <ParPersonAvatar
+              src={thumbnailOf(params.row.parEmployeeEmail)}
               sx={{ mr: 1.5, height: "2.2rem", width: "2.2rem" }}
-            />
+            >
+              {params.row.parEmployeeName.charAt(0).toUpperCase()}
+            </ParPersonAvatar>
             <Box sx={{ display: "flex", flexDirection: "column", justifyContent: "center" }}>
               <Typography variant="body2" sx={{ fontSize: 13, fontWeight: 600 }}>
                 {params.row.parEmployeeName}
@@ -354,18 +347,12 @@ export default function ParLeadReportChainTab() {
         )}
       </Card>
 
-      <Dialog
+      <ParCycleDatesDialog
+        cycle={cycle}
         open={cycleDatesOpen}
         onClose={() => setCycleDatesOpen(false)}
-        maxWidth={false}
-        slotProps={{ paper: { sx: { width: "80vw" } } }}
-      >
-        <DialogTitle>Cycle Dates</DialogTitle>
-        <Divider />
-        <DialogContent sx={{ pt: 4, pb: 4 }}>
-          <ParCycleDatesStepper cycle={cycle} activeStep={calculateCycleActiveStep(cycle)} />
-        </DialogContent>
-      </Dialog>
+        activeStep={calculateCycleActiveStep(cycle)}
+      />
     </Stack>
   );
 }

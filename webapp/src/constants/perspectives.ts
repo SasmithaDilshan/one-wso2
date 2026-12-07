@@ -70,7 +70,6 @@ import {
   PackageIcon,
   BellIcon,
   CoinsIcon,
-  SettingsIcon,
   type LucideIcon,
 } from "@wso2/oxygen-ui-icons-react";
 import type { ComponentType } from "react";

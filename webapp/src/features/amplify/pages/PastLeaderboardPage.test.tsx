@@ -71,6 +71,51 @@ describe("PastLeaderboardBoard", () => {
     expect(within(rows[4]).getByText("10")).toBeTruthy();
   });
 
+  it("shows no paging when the ranking fits on one page", () => {
+    render(<PastLeaderboardBoard board={board(FOUR)} people={new Map()} />);
+    expect(screen.queryByRole("button", { name: /next page/i })).toBeNull();
+  });
+
+  it("pages a long ranking, keeps shared ranks, and puts everyone in the CSV", () => {
+    let csv = "";
+    vi.stubGlobal(
+      "Blob",
+      class {
+        constructor(parts: string[]) {
+          csv = parts.join("");
+        }
+      },
+    );
+    Object.assign(URL, { createObjectURL: vi.fn(() => "blob:x"), revokeObjectURL: vi.fn() });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const many = Array.from({ length: 23 }, (_, i) => ({
+      rank: i < 11 ? i + 1 : 11,
+      displayName: `Person ${i + 1}`,
+      email: `p${i + 1}@example.com`,
+      points: i < 11 ? 300 - i * 10 : 190,
+      reachedAt: null,
+    }));
+    render(<PastLeaderboardBoard board={board(many)} people={new Map()} />);
+    const table = () => screen.getByRole("table", { name: "November 2026 ranking" });
+    expect(within(table()).getAllByRole("row")).toHaveLength(11);
+    expect(within(table()).getByText("Person 10")).toBeTruthy();
+    expect(within(table()).queryByText("Person 11")).toBeNull();
+    expect(screen.getByText("1–10 of 23")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /next page/i }));
+    const second = within(table()).getAllByRole("row");
+    expect(second).toHaveLength(11);
+    expect(within(second[1]).getByText("Person 11")).toBeTruthy();
+    expect(within(second[2]).getByText("11")).toBeTruthy();
+    expect(screen.getByText("11–20 of 23")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Download CSV" }));
+    expect(csv).toContain("Person 1,");
+    expect(csv).toContain("Person 23,");
+    click.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
   it("says when nobody earned points, with no CSV to download", () => {
     render(<PastLeaderboardBoard board={board([])} people={new Map()} />);
     expect(screen.getByText("Nobody earned points in November 2026.")).toBeTruthy();

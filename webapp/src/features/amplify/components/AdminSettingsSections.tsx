@@ -396,7 +396,12 @@ function AdminForm({
   const blockCoins = parseCoinAmount(coinsText, SETTING_RANGES[COIN_BLOCK_COINS]);
   // At most 1 Coin per point (amplify-api checks the pair too).
   const rateTooHigh = blockPoints !== null && blockCoins !== null && blockCoins > blockPoints;
-  const rateValid = !coinsAvailable || (blockPoints !== null && blockCoins !== null && !rateTooHigh);
+  const rateOk = blockPoints !== null && blockCoins !== null && !rateTooHigh;
+  // A stored rate outside today's ranges only blocks saving once the rate (or its schedule) is edited, so it can't
+  // lock the posting limits, rules and switches on the same form.
+  const rateTouched =
+    pointsText.trim() !== start.pointsText.trim() || coinsText.trim() !== start.coinsText.trim() || schedule !== start.schedule;
+  const rateValid = !coinsAvailable || rateOk || !rateTouched;
   const limitRange = SETTING_RANGES[OWN_POST_DAILY_LIMIT];
   const limit = savedLimit === null ? null : parseWholeNumber(limitText, limitRange);
   const limitValid = savedLimit === null || limit !== null;
@@ -405,8 +410,7 @@ function AdminForm({
   const totalTooHigh = canEditValues && featuredTotalTooHigh(valueTexts);
   const featuredNeedsApproval =
     canEditValues && valueTexts.OWN_POST.trim() === "" && valueTexts.FEATURED_EXTRA.trim() !== start.valueTexts.FEATURED_EXTRA.trim();
-  const rateEdited =
-    pointsText.trim() !== start.pointsText.trim() || coinsText.trim() !== start.coinsText.trim() || schedule !== start.schedule;
+  const rateEdited = rateTouched;
   const limitEdited = limitText.trim() !== start.limitText.trim();
   const walletsEdited = wallets !== start.wallets;
   const postingEdited = posting !== start.posting;
@@ -529,7 +533,7 @@ function AdminForm({
               />
               <Typography variant="body2">Coins</Typography>
             </Row>
-            {!rateValid && (
+            {!rateOk && (
               <Typography variant="caption" color="error" sx={{ display: "block", mb: 1 }}>
                 {rateTooHigh
                   ? "At most 1 Coin per point."

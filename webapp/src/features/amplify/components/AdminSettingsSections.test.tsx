@@ -189,6 +189,26 @@ describe("Coins", () => {
     ).toBeTruthy();
   });
 
+  it("won't save a block of 10,001 points (the most is 10,000)", () => {
+    render(<AdminSettingsForm />);
+    fireEvent.change(field("Points"), { target: { value: "10001" } });
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  it("still saves other settings when a stored rate is outside today's ranges", async () => {
+    load([setting("coin.block_points", 20000, 3), setting("coin.block_coins", 10, 2), setting("coin.schedule", "MONTHLY", 1),
+      setting("external_share.daily_limit", 3, 5)]);
+    render(<AdminSettingsForm />);
+    expect(
+      screen.getByText("Points: a whole number from 1 to 10,000. Coins: 0.01 to 1,000, with at most 2 decimal places."),
+    ).toBeTruthy();
+    fireEvent.change(field("Own posts one person can submit a day"), { target: { value: "4" } });
+    expect(saveButton().disabled).toBe(false);
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(h.saveSettings).toHaveBeenCalled());
+    expect(h.saveSettings.mock.calls[0][0].changes).toEqual([{ key: "external_share.daily_limit", value: 4, version: 5 }]);
+  });
+
   it("takes 1 point = 0.01 Coins and works out the example in cents", async () => {
     render(<AdminSettingsForm />);
     fireEvent.change(field("Points"), { target: { value: "1" } });

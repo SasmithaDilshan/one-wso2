@@ -1,0 +1,123 @@
+// Copyright (c) 2026 WSO2 LLC. (https://www.wso2.com).
+//
+// WSO2 LLC. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied.  See the License for the
+// specific language governing permissions and limitations
+// under the License.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SIGNING_OUT_EVENT } from "@constants/appEvents";
+import {
+  MAX_AGE_DAYS,
+  forgetSalesAccess,
+  readSalesAccess,
+  resetSalesAccessCacheForTests,
+  saveSalesAccess,
+} from "./salesAccessCache";
+
+const KEY = "one.sales.access.v1.sub-a";
+const access = { privileges: [762], workEmail: "a@example.com" };
+const DAY = 86_400_000;
+const NOW = 1_800_000_000_000;
+
+beforeEach(() => {
+  window.localStorage.clear();
+  resetSalesAccessCacheForTests();
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("salesAccessCache", () => {
+  it("gives back what was saved, for that account only", () => {
+    saveSalesAccess("sub-a", access, NOW);
+    expect(readSalesAccess("sub-a", NOW + 1_000)).toEqual({ access, savedAt: NOW });
+    expect(readSalesAccess("sub-b", NOW + 1_000)).toBeUndefined();
+  });
+
+  it("stores only the privileges and the work email, not the rest of /user-info", () => {
+    const fullUserInfo = {
+      ...access,
+      employeeId: "LK000001",
+      firstName: "A",
+      lastName: "B",
+      jobRole: "Engineer",
+      employeeThumbnail: "https://example.com/a.png",
+    };
+    saveSalesAccess("sub-a", fullUserInfo, NOW);
+    expect(JSON.parse(window.localStorage.getItem(KEY) as string)).toEqual({ access, savedAt: NOW });
+  });
+
+  it(`drops an answer older than ${MAX_AGE_DAYS} days`, () => {
+    saveSalesAccess("sub-a", access, NOW);
+    expect(readSalesAccess("sub-a", NOW + MAX_AGE_DAYS * DAY + 1)).toBeUndefined();
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("drops an answer saved in the future (a clock change or an edit)", () => {
+    saveSalesAccess("sub-a", access, NOW + DAY);
+    expect(readSalesAccess("sub-a", NOW)).toBeUndefined();
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it.each([
+    ["not JSON", "{"],
+    ["no savedAt", JSON.stringify({ access })],
+    [
+      "privileges not numbers",
+      JSON.stringify({ access: { privileges: ["762"], workEmail: "a@example.com" }, savedAt: NOW }),
+    ],
+    ["no work email", JSON.stringify({ access: { privileges: [762] }, savedAt: NOW })],
+    ["null", "null"],
+  ])("drops an unreadable entry (%s)", (_label, raw) => {
+    window.localStorage.setItem(KEY, raw);
+    expect(readSalesAccess("sub-a", NOW)).toBeUndefined();
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("forgets one account's answer", () => {
+    saveSalesAccess("sub-a", access, NOW);
+    saveSalesAccess("sub-b", access, NOW);
+    forgetSalesAccess("sub-a");
+    expect(readSalesAccess("sub-a", NOW)).toBeUndefined();
+    expect(readSalesAccess("sub-b", NOW)).toEqual({ access, savedAt: NOW });
+  });
+
+  it("removes every account's answer on sign-out, and saves nothing after it", () => {
+    saveSalesAccess("sub-a", access, NOW);
+    saveSalesAccess("sub-b", access, NOW);
+    window.localStorage.setItem("someone.else", "kept");
+
+    window.dispatchEvent(new Event(SIGNING_OUT_EVENT));
+
+    expect(readSalesAccess("sub-a", NOW)).toBeUndefined();
+    expect(readSalesAccess("sub-b", NOW)).toBeUndefined();
+    expect(window.localStorage.getItem("someone.else")).toBe("kept");
+
+    // An answer arriving between the sign-out and the redirect must not write it back.
+    saveSalesAccess("sub-a", access, NOW);
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("carries on when storage is unavailable", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("denied", "SecurityError");
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    expect(() => saveSalesAccess("sub-a", access, NOW)).not.toThrow();
+    expect(readSalesAccess("sub-a", NOW)).toBeUndefined();
+  });
+});

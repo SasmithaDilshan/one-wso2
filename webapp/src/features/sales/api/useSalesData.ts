@@ -20,7 +20,7 @@
 // cannot serve the previous user's meetings from cache — the list is filtered
 // by the caller's own access, so the rows themselves are user-specific.
 
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useAsgardeo } from "@asgardeo/react";
 import { authedGet } from "@api/http";
 import { useAccessToken } from "@hooks/useAccessToken";
@@ -32,6 +32,7 @@ import {
 import { foldIdentityError, useAsgardeoSub } from "@hooks/useAsgardeoSub";
 import {
   echoRead,
+  isForbidden,
   MEET_APP_QUICK_READ,
   MEET_APP_READ,
   meetAppRetry,
@@ -39,8 +40,10 @@ import {
   type TimeoutLadder,
   withTimeoutLadder,
 } from "../util/salesError";
+import { forgetSalesAccess, readSalesAccess, saveSalesAccess } from "./salesAccessCache";
 import type {
   AttachmentList,
+  SalesAccess,
   SalesUserInfo,
   Meeting,
   MeetingList,
@@ -71,24 +74,83 @@ function meetAppGet<T>(url: string, getAccessToken: () => Promise<string>, ladde
 }
 
 /**
- * The caller's profile and meet-app privileges.
+ * What the caller may do in Sales: meet-app's privileges, and their work email.
  *
  * Also the query whose 403 tells us the caller is in no authorised group, since
  * the service refuses every endpoint in that case — so the page asks this one
  * question rather than showing four copies of the same refusal.
+ *
+ * Starts from meet-app's last answer for this account when this browser has one
+ * (salesAccessCache), so Sales opens at once instead of waiting on a request the
+ * gateway may hold for 15 s, and asks again in the background:
+ *
+ *   - a new answer replaces the remembered one, on screen and in storage;
+ *   - a 403 wins over it: the remembered answer is erased and the caller sees
+ *     the no-access screen, exactly as without a cache;
+ *   - a failed or timed-out check keeps the remembered answer on screen rather
+ *     than replacing a working page with "Couldn't check your access". meet-app
+ *     still checks every request itself, so this only decides what is shown.
+ *
+ * With nothing remembered (a first visit, another browser, after sign-out) it
+ * waits for meet-app, as before.
  */
 export function useSalesUserInfo(enabled = true) {
   const { getAccessToken, subState, retryIdentity, userSub, ready } = useSalesQueryBasis();
-  const query = useQuery<SalesUserInfo>({
+  const query = useQuery<SalesAccess>({
     queryKey: ["sales-user-info", userSub],
     // `enabled` lets the rail ask only while Sales is the open perspective, rather than
     // calling meet-app from every page. Same key, so the rail and the page share one request.
     enabled: ready && enabled,
-    queryFn: () => meetAppGet<SalesUserInfo>(salesServiceUrls.userInfo, getAccessToken, MEET_APP_QUICK_READ),
+    queryFn: async () => {
+      const sub = userSub as string;
+      try {
+        const info = await meetAppGet<SalesUserInfo>(salesServiceUrls.userInfo, getAccessToken, MEET_APP_QUICK_READ);
+        const access: SalesAccess = { privileges: info.privileges, workEmail: info.workEmail };
+        saveSalesAccess(sub, access);
+        return access;
+      } catch (error) {
+        if (isForbidden(error)) forgetSalesAccess(sub);
+        throw error;
+      }
+    },
+    // Read once, when the query for this account is first created. `savedAt` as the
+    // update time means an answer older than staleTime is asked again on mount.
+    initialData: () => (userSub ? readSalesAccess(userSub)?.access : undefined),
+    initialDataUpdatedAt: () => (userSub ? readSalesAccess(userSub)?.savedAt : undefined),
     staleTime: 5 * 60 * 1000,
+    // The app-wide client turns refetch-on-mount off. Without it a remembered answer
+    // would be shown and never checked again; with it, only a stale one is re-asked.
+    refetchOnMount: true,
     retry: meetAppRetry,
   });
-  return foldIdentityError(query, subState, retryIdentity);
+  return foldIdentityError(preferRememberedAccess(query), subState, retryIdentity);
+}
+
+/**
+ * How a failed check is reported when there is already an answer on screen (from
+ * this browser's memory, or an earlier fetch in this tab).
+ *
+ * A 403 is an answer, and it overrides whatever was there: the data is dropped so
+ * nothing downstream can read the old privileges next to the refusal. Any other
+ * failure says nothing new about the caller's access, so the answer on screen
+ * stands and the failure is not reported — the gates and the page shell would
+ * otherwise close Sales over a request the gateway held.
+ */
+function preferRememberedAccess(query: UseQueryResult<SalesAccess, Error>): UseQueryResult<SalesAccess, Error> {
+  if (!query.isError) return query;
+  if (isForbidden(query.error)) {
+    return { ...query, data: undefined } as unknown as UseQueryResult<SalesAccess, Error>;
+  }
+  if (query.data === undefined) return query;
+  return {
+    ...query,
+    isError: false,
+    isRefetchError: false,
+    isLoadingError: false,
+    isSuccess: true,
+    status: "success" as const,
+    error: null,
+  } as unknown as UseQueryResult<SalesAccess, Error>;
 }
 
 /**

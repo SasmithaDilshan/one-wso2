@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { Box, FormControlLabel, Skeleton, Switch, Typography } from "@wso2/oxygen-ui";
+import { Box, Button, FormControlLabel, Skeleton, Switch, Typography } from "@wso2/oxygen-ui";
 import { AtSignIcon } from "@wso2/oxygen-ui-icons-react";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import { useMentionConsent, useSetMentionConsent } from "../api/useMentions";
@@ -26,17 +26,44 @@ export const TAGGING_EXPLANATION =
   "Your name links to your LinkedIn profile in their post, and LinkedIn notifies you. You can turn this off any time; posts already published stay as they are.";
 /** Shown instead while LinkedIn isn't connected. */
 export const TAGGING_NEEDS_LINKEDIN = "Connect LinkedIn first. Colleagues can only tag people whose LinkedIn is connected.";
+/** Shown when the setting can't be read: it can't be changed until it loads. */
+export const TAGGING_LOAD_FAILED = "Couldn't load your tagging setting. Try again to see or change it.";
+/** A save that raced a change from another tab or device; the setting has been read again. */
+export const TAGGING_VERSION_CONFLICT =
+  "Your tagging setting was changed somewhere else. Check the setting shown now, then change it again if you need to.";
 
 /**
  * My Connections' Tagging card (ADR-052): "Let colleagues tag me in their Amplify posts", off until the person turns
- * it on. Usable only while their LinkedIn is connected. Hidden when the setting can't be read.
+ * it on. Usable only while their LinkedIn is connected. When the setting can't be read it says so and offers a
+ * retry, so turning tagging off is never further away than turning it on was.
  */
 export function TaggingConsentRow({ linkedInConnected }: { linkedInConnected: boolean }) {
   const consent = useMentionConsent();
   const save = useSetMentionConsent();
   const { showError, showSuccess } = useNotifications();
   if (consent.isPending) return <Skeleton variant="rounded" height={88} sx={{ mt: 1.5 }} />;
-  if (consent.isError) return null;
+  if (consent.isError) {
+    return (
+      <Box
+        component="section"
+        aria-label="Tagging"
+        sx={{ display: "flex", alignItems: "center", gap: 1.5, p: 2, mt: 1.5, border: 1, borderColor: "divider", borderRadius: AMPLIFY_RADIUS }}
+      >
+        <Box sx={{ color: "primary.main", display: "flex" }}>
+          <AtSignIcon size={24} aria-hidden />
+        </Box>
+        <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+          <Typography sx={{ fontWeight: 600 }}>Tagging</Typography>
+          <Typography variant="body2" color="text.secondary" role="alert">
+            {TAGGING_LOAD_FAILED}
+          </Typography>
+        </Box>
+        <Button size="small" variant="outlined" onClick={() => void consent.refetch()}>
+          Try again
+        </Button>
+      </Box>
+    );
+  }
   const { allowed, version } = consent.data;
   const busy = save.isPending;
 
@@ -45,7 +72,7 @@ export function TaggingConsentRow({ linkedInConnected }: { linkedInConnected: bo
       { allowed: next, version },
       {
         onSuccess: () => showSuccess(next ? "Colleagues can now tag you." : "Colleagues can no longer tag you."),
-        onError: (err) => showError(describeAmplifyError(err)),
+        onError: (err) => showError(describeAmplifyError(err, { VERSION_CONFLICT: TAGGING_VERSION_CONFLICT })),
       },
     );
 

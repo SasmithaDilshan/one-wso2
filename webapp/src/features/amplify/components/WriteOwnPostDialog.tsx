@@ -240,6 +240,7 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
             onChange={setText}
             onBlur={() => setTouched(true)}
             label="Your post"
+            required
             placeholder="What do you want to talk about?"
             variant="bare"
             fontSize={17}

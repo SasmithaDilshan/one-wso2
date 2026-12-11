@@ -69,6 +69,50 @@ describe("editing what the employee sees", () => {
     expect(next.caret).toBe(5);
   });
 
+  it("anchors the edit on the caret when the typed letter repeats its neighbour", () => {
+    // Typed "c" before "cat" (caret 5) and after it (caret 6): same text, different caret.
+    expect(applyVisibleEdit("the cat", "the ccat", 5)).toEqual({ raw: "the ccat", caret: 5 });
+    expect(applyVisibleEdit("the cat", "the ccat", 6)).toEqual({ raw: "the ccat", caret: 6 });
+    // Typing "cute " before "cat" one key at a time keeps the word whole.
+    let raw = "the cat";
+    let caret = 4;
+    for (const ch of "cute ") {
+      const vis = visibleText(raw);
+      const next = applyVisibleEdit(raw, vis.slice(0, caret) + ch + vis.slice(caret), caret + 1);
+      raw = next.raw;
+      caret = next.caret;
+    }
+    expect(raw).toBe("the cute cat");
+    expect(caret).toBe(9);
+  });
+
+  it("keeps a tag when the letter typed or deleted before it matches its first letter", () => {
+    const raw = `Hi ${JANE}`;
+    const typed = applyVisibleEdit(raw, "Hi JJane Perera", 4);
+    expect(typed.raw).toBe(`Hi J${JANE}`);
+    const deleted = applyVisibleEdit(`J${JANE}`, "Jane Perera", 0);
+    expect(deleted.raw).toBe(JANE);
+    expect(deleted.caret).toBe(0);
+  });
+
+  it("still takes the whole tag when Backspace reaches into it", () => {
+    const deleted = applyVisibleEdit(`Hi ${JANE}`, "Hi Jane Perer", 13);
+    expect(deleted.raw).toBe("Hi ");
+  });
+
+  it("keeps pasted tag syntax as plain names, so pasting can't add tags past the limit", () => {
+    const six = Array.from({ length: 6 }, (_, i) => mentionToken({ label: `P${i}`, ref: `person:e${i}` })).join(" ");
+    const next = applyVisibleEdit("", six, six.length);
+    expect(mentionsIn(next.raw)).toEqual([]);
+    expect(next.raw).toBe("P0 P1 P2 P3 P4 P5");
+    expect(next.caret).toBe(next.raw.length);
+  });
+
+  it("doesn't let new text join its neighbours into a tag", () => {
+    const next = applyVisibleEdit("Jane](amplify:org)", "@[Jane](amplify:org)", 2);
+    expect(mentionsIn(next.raw)).toEqual([]);
+  });
+
   it("keeps a tag when typing right after it", () => {
     const visible = visibleText(RAW);
     const next = applyVisibleEdit(RAW, visible.slice(0, 18) + "," + visible.slice(18));

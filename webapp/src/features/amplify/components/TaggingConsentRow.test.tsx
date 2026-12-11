@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
     isPending: boolean;
     isError: boolean;
     data?: { allowed: boolean; decidedAt: string | null; version: number };
+    refetch?: () => void;
   },
   mutate: vi.fn(),
   showError: vi.fn(),
@@ -35,7 +36,14 @@ vi.mock("@context/notifications/NotificationsContext", () => ({
   useNotifications: () => ({ showError: h.showError, showSuccess: h.showSuccess }),
 }));
 
-import { TAGGING_EXPLANATION, TAGGING_NEEDS_LINKEDIN, TaggingConsentRow } from "./TaggingConsentRow";
+import { HttpError } from "@api/http";
+import {
+  TAGGING_EXPLANATION,
+  TAGGING_LOAD_FAILED,
+  TAGGING_NEEDS_LINKEDIN,
+  TAGGING_VERSION_CONFLICT,
+  TaggingConsentRow,
+} from "./TaggingConsentRow";
 
 describe("TaggingConsentRow", () => {
   beforeEach(() => {
@@ -73,9 +81,22 @@ describe("TaggingConsentRow", () => {
     expect((screen.getByRole("switch") as HTMLInputElement).disabled).toBe(false);
   });
 
-  it("stays out of the way when the setting can't be read", () => {
-    h.consent = { isPending: false, isError: true };
-    const { container } = render(<TaggingConsentRow linkedInConnected />);
-    expect(container.textContent).toBe("");
+  it("says when the setting can't be read and offers a retry, instead of hiding the control", () => {
+    const refetch = vi.fn();
+    h.consent = { isPending: false, isError: true, refetch };
+    render(<TaggingConsentRow linkedInConnected />);
+    expect(screen.getByRole("alert").textContent).toBe(TAGGING_LOAD_FAILED);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the tagging setting when another tab changed it first", () => {
+    h.showError.mockReset();
+    h.mutate.mockImplementation((_body, opts: { onError: (e: unknown) => void }) =>
+      opts.onError(new HttpError("/me/mention-consent", 409, JSON.stringify({ code: "VERSION_CONFLICT" }))),
+    );
+    render(<TaggingConsentRow linkedInConnected />);
+    fireEvent.click(screen.getByRole("switch", { name: "Let colleagues tag me in their Amplify posts" }));
+    expect(h.showError).toHaveBeenCalledWith(TAGGING_VERSION_CONFLICT);
   });
 });

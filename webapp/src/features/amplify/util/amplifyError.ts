@@ -17,7 +17,6 @@
 import { HttpError } from "@api/http";
 import type { AmplifyProblem } from "../api/amplifyTypes";
 
-/** The stable `code` from an amplify-api problem body, or undefined for anything else. */
 /** The problem's `detail`, when the server sent one. */
 export function amplifyProblemDetail(err: unknown): string | undefined {
   if (!(err instanceof HttpError) || !err.responseBody) return undefined;
@@ -29,6 +28,7 @@ export function amplifyProblemDetail(err: unknown): string | undefined {
   }
 }
 
+/** The stable `code` from an amplify-api problem body, or undefined for anything else. */
 export function amplifyProblemCode(err: unknown): string | undefined {
   if (!(err instanceof HttpError) || !err.responseBody) return undefined;
   try {

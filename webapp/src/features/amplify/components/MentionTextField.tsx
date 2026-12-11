@@ -15,8 +15,10 @@
 // under the License.
 
 import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Avatar, Box, Chip, InputBase, Paper, Typography } from "@wso2/oxygen-ui";
-import { useDebounced, useMentionSuggestions } from "../api/useMentions";
+import { Avatar, Box, Button, Chip, InputBase, Paper, Typography } from "@wso2/oxygen-ui";
+import { XIcon } from "@wso2/oxygen-ui-icons-react";
+import { useDebouncedValue } from "@hooks/useDebouncedValue";
+import { useMentionSuggestions } from "../api/useMentions";
 import type { MentionSuggestion } from "../api/amplifyTypes";
 import {
   MENTION_EMPTY,
@@ -52,8 +54,17 @@ interface Props {
   fontSize?: number;
   /** Most characters, counted on the text as shown (a tag counts as its name) */
   maxLength?: number;
+  /** The field must be filled in (sets `required` and `aria-required` on the text box) */
+  required?: boolean;
   onBlur?: () => void;
 }
+
+/** How long the typeahead waits for a pause in typing before it asks for suggestions. */
+export const MENTION_DEBOUNCE_MS = 200;
+/** Shown when the suggestions couldn't be read (not the same as nobody matching). */
+export const MENTION_LOOKUP_FAILED = "Couldn't look up colleagues.";
+/** Shown when a picked name doesn't fit in the characters left. */
+export const MENTION_NO_ROOM = "That name doesn't fit in the characters left. Shorten the text to tag them.";
 
 /**
  * A text box that takes tags: typing `@` and a name lists the colleagues who allow tagging (and the company page);
@@ -73,12 +84,16 @@ export default function MentionTextField({
   variant = "outlined",
   fontSize = 16,
   maxLength,
+  required,
   onBlur,
 }: Props) {
   const listId = useId();
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const [caret, setCaret] = useState(0);
   const pendingCaret = useRef<number | null>(null);
+  const layerRef = useRef<HTMLDivElement | null>(null);
+  const composing = useRef(false);
+  const [noRoom, setNoRoom] = useState(false);
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState<string | null>(null);
 
@@ -89,13 +104,21 @@ export default function MentionTextField({
   const queryKey = query ? `${query.at}:${query.query}` : null;
   const atLimit = tags.length >= MENTION_MAX;
   const open = query !== null && queryKey !== dismissed;
-  const debounced = useDebounced(open && !atLimit && query.query.length > 0 ? query.query : null);
+  const asking = open && !atLimit && query.query.length > 0 ? query.query : null;
+  const debounced = useDebouncedValue(asking, MENTION_DEBOUNCE_MS);
   const suggestions = useMentionSuggestions(debounced);
+  // Results only count for the query on screen: for the pause after a keystroke the list says "Searching…" instead
+  // of offering (and letting Enter pick) people who matched the previous query.
+  const fresh = asking !== null && debounced === asking;
   const options: MentionSuggestion[] = useMemo(() => {
+    if (!fresh) return [];
     const taken = new Set(tags.map((t) => t.ref));
     return (suggestions.data ?? []).filter((s) => !taken.has(s.ref));
-  }, [suggestions.data, tags]);
-  const showList = open && (atLimit || (query.query.length > 0 && debounced !== null));
+  }, [fresh, suggestions.data, tags]);
+  const showList = open && (atLimit || asking !== null);
+  const listboxShown = showList && !atLimit && options.length > 0;
+  const lookupFailed = fresh && suggestions.isError && !suggestions.data;
+  const searching = !fresh || (suggestions.isFetching && !suggestions.data);
 
   useLayoutEffect(() => {
     const at = pendingCaret.current;
@@ -104,10 +127,13 @@ export default function MentionTextField({
       el.setSelectionRange(at, at);
       pendingCaret.current = null;
     }
+    // The highlight layer follows the text box when it scrolls past maxRows.
+    if (el && layerRef.current) layerRef.current.scrollTop = el.scrollTop;
   });
 
   const commit = (raw: string, at: number) => {
-    pendingCaret.current = at;
+    // While an IME is composing, the browser owns the caret; moving it would break the composition.
+    if (!composing.current) pendingCaret.current = at;
     setCaret(at);
     onChange(raw);
   };
@@ -115,12 +141,20 @@ export default function MentionTextField({
   const pick = (s: MentionSuggestion) => {
     if (!query) return;
     const next = insertMention(value, query, caret, { label: s.displayName, ref: s.ref });
+    inputRef.current?.focus();
+    // A name that doesn't fit is refused here, before the draft or the caret move.
+    if (maxLength !== undefined && visibleText(next.raw).length > maxLength) {
+      setNoRoom(true);
+      return;
+    }
+    setNoRoom(false);
     setActive(0);
     commit(next.raw, next.caret);
-    inputRef.current?.focus();
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    // Enter or an arrow that confirms IME text belongs to the IME, not to the list.
+    if (e.nativeEvent.isComposing || e.keyCode === 229 || composing.current) return;
     if (!showList) return;
     if (e.key === "Escape") {
       e.preventDefault();
@@ -155,7 +189,7 @@ export default function MentionTextField({
   layer.push(visible.slice(at) + "​");
 
   const text = { fontSize, lineHeight: 1.5, fontFamily: "inherit", letterSpacing: "inherit" };
-  const activeId = showList && !atLimit && options.length > 0 ? `${listId}-opt-${Math.min(active, options.length - 1)}` : undefined;
+  const activeId = listboxShown ? `${listId}-opt-${Math.min(active, options.length - 1)}` : undefined;
 
   return (
     <Box>
@@ -168,6 +202,7 @@ export default function MentionTextField({
         }}
       >
         <Box
+          ref={layerRef}
           aria-hidden="true"
           sx={{
             ...text,
@@ -187,13 +222,18 @@ export default function MentionTextField({
           value={visible}
           onChange={(e) => {
             const el = e.target as HTMLTextAreaElement;
-            const next = applyVisibleEdit(value, el.value);
+            const next = applyVisibleEdit(value, el.value, el.selectionStart ?? undefined);
             setDismissed(null);
+            setNoRoom(false);
             commit(next.raw, next.caret);
           }}
           onSelect={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart ?? 0)}
           onKeyDown={onKeyDown}
-          onBlur={onBlur}
+          onBlur={() => {
+            // Leaving the box closes the suggestions (options keep focus with onMouseDown, so clicks still pick).
+            setDismissed(queryKey);
+            onBlur?.();
+          }}
           placeholder={placeholder}
           multiline
           minRows={minRows}
@@ -201,13 +241,25 @@ export default function MentionTextField({
           fullWidth
           disabled={disabled}
           error={error}
+          required={required}
           inputProps={{
             role: "combobox",
             maxLength,
             "aria-label": label,
+            "aria-required": required || undefined,
             "aria-autocomplete": "list",
-            "aria-expanded": showList,
-            "aria-controls": showList ? listId : undefined,
+            // Only the listbox is a popup the box controls; the status lines (limit, empty, error) are not.
+            "aria-expanded": listboxShown,
+            "aria-controls": listboxShown ? listId : undefined,
+            onScroll: (e: React.UIEvent<HTMLTextAreaElement>) => {
+              if (layerRef.current) layerRef.current.scrollTop = e.currentTarget.scrollTop;
+            },
+            onCompositionStart: () => {
+              composing.current = true;
+            },
+            onCompositionEnd: () => {
+              composing.current = false;
+            },
             "aria-activedescendant": activeId,
             "aria-describedby": [describedBy, `${listId}-notice`].filter(Boolean).join(" "),
           }}
@@ -222,9 +274,18 @@ export default function MentionTextField({
               <Typography variant="body2" color="text.secondary" sx={{ p: 1.5 }} role="status">
                 You can tag up to {MENTION_MAX} people or pages in one post.
               </Typography>
+            ) : options.length === 0 && lookupFailed ? (
+              <Box sx={{ p: 1.5, display: "flex", alignItems: "center", gap: 1 }}>
+                <Typography variant="body2" color="error" role="alert" sx={{ flexGrow: 1 }}>
+                  {MENTION_LOOKUP_FAILED}
+                </Typography>
+                <Button size="small" onMouseDown={(e) => e.preventDefault()} onClick={() => void suggestions.refetch()}>
+                  Try again
+                </Button>
+              </Box>
             ) : options.length === 0 ? (
               <Typography variant="body2" color="text.secondary" sx={{ p: 1.5 }} role="status">
-                {suggestions.isFetching ? "Searching…" : MENTION_EMPTY}
+                {searching ? "Searching…" : MENTION_EMPTY}
               </Typography>
             ) : (
               <Box component="ul" role="listbox" id={listId} aria-label="People you can tag" sx={{ listStyle: "none", m: 0, p: 0.5 }}>
@@ -279,11 +340,16 @@ export default function MentionTextField({
                 variant="outlined"
                 disabled={disabled}
                 onDelete={() => onChange(untagAt(value, i))}
-                slotProps={{ deleteIcon: { "aria-label": `Untag ${t.label}` } } as never}
+                deleteIcon={<XIcon size={14} aria-hidden={false} aria-label={`Untag ${t.label}`} />}
               />
             </Box>
           ))}
         </Box>
+      )}
+      {noRoom && (
+        <Typography variant="caption" color="error" role="alert" sx={{ display: "block", mt: 0.5 }}>
+          {MENTION_NO_ROOM}
+        </Typography>
       )}
       <Typography id={`${listId}-notice`} variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
         Type @ to tag a colleague. {MENTION_NOTICE}

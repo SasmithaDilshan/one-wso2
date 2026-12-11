@@ -14,10 +14,10 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { authedGet, authedPut } from "@api/http";
 import { useAccessToken } from "@hooks/useAccessToken";
+import { foldIdentityError } from "@hooks/useAsgardeoSub";
 import { amplifyServiceUrls } from "@config/apiConfig";
 import { amplifyRetry } from "../util/amplifyError";
 import type { MentionConsent, MentionSuggestion } from "./amplifyTypes";
@@ -25,16 +25,20 @@ import { amplifyKey, useAmplifyQueryBasis } from "./useAmplifyData";
 
 const MENTION_CONSENT = "mention-consent";
 
-/** The caller's tagging decision (GET /me/mention-consent). Off until they turn it on. */
+/**
+ * The caller's tagging decision (GET /me/mention-consent). Off until they turn it on. An identity failure reads as an
+ * error (its `refetch` retries identity), not as loading forever.
+ */
 export function useMentionConsent() {
-  const { getAccessToken, userSub, ready } = useAmplifyQueryBasis();
-  return useQuery<MentionConsent>({
+  const { getAccessToken, subState, retryIdentity, userSub, ready } = useAmplifyQueryBasis();
+  const query = useQuery<MentionConsent>({
     queryKey: amplifyKey(MENTION_CONSENT, userSub),
     enabled: ready,
     queryFn: async () => authedGet<MentionConsent>(amplifyServiceUrls.mentionConsent, await getAccessToken()),
     staleTime: 60 * 1000,
     retry: amplifyRetry,
   });
+  return foldIdentityError(query, subState, retryIdentity);
 }
 
 /** PUT /me/mention-consent with the version read; the answer replaces the cached decision. */
@@ -51,21 +55,14 @@ export function useSetMentionConsent() {
   });
 }
 
-/** `value`, settled for `ms` (the typeahead waits for a pause in typing). */
-export function useDebounced<T>(value: T, ms = 200): T {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setSettled(value), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return settled;
-}
-
-/** Who the caller can tag for `query` (GET /mentions?q=); off while there is no query. */
+/**
+ * Who the caller can tag for `query` (GET /mentions?q=); off while there is no query. An identity failure reads as an
+ * error, like the other Amplify reads.
+ */
 export function useMentionSuggestions(query: string | null) {
-  const { getAccessToken, userSub, ready } = useAmplifyQueryBasis();
+  const { getAccessToken, subState, retryIdentity, userSub, ready } = useAmplifyQueryBasis();
   const q = (query ?? "").trim();
-  return useQuery<MentionSuggestion[]>({
+  const result = useQuery<MentionSuggestion[]>({
     queryKey: amplifyKey("mentions", userSub, q),
     enabled: ready && query !== null && q.length >= 1 && q.length <= 50,
     queryFn: async () => {
@@ -76,4 +73,5 @@ export function useMentionSuggestions(query: string | null) {
     staleTime: 30 * 1000,
     retry: amplifyRetry,
   });
+  return foldIdentityError(result, subState, retryIdentity);
 }

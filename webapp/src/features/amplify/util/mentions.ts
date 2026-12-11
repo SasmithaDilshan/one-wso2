@@ -118,31 +118,48 @@ function rawAt(raw: string, visiblePos: number): { before: MentionPart[]; after:
 }
 
 /**
- * The stored text after the employee edited what they see (`oldVisible` became `newVisible`). Deleting into a tag
- * removes the whole tag (Backspace at its end takes the name, not one letter); typing inside a tag turns it back into
- * plain text, so nothing becomes a half tag.
+ * Plain text the employee typed or pasted, kept plain: a tag token in it (`@[Jane](amplify:person:e1)`) becomes its
+ * name, so only picking a suggestion makes a tag. That keeps the suggestion list, the duplicate check and the
+ * `MENTION_MAX` limit the only way in.
+ */
+export function plainInserted(text: string): string {
+  return text.replace(TOKEN, (_m, label: string) => label.trim());
+}
+
+/**
+ * The stored text after the employee edited what they see (`newVisible`, with the caret at `caret` after the edit).
+ * Deleting into a tag removes the whole tag (Backspace at its end takes the name, not one letter); typing inside a tag
+ * turns it back into plain text, so nothing becomes a half tag. Typed or pasted text never makes a tag.
+ *
+ * The edit is anchored on the caret: when the typed or deleted character equals its neighbour ("the cat" → "the
+ * ccat"), only the caret says which one changed. Without a caret the edit is found by matching both ends.
  *
  * @returns the stored text and where the caret goes in the visible text
  */
-export function applyVisibleEdit(raw: string, newVisible: string): { raw: string; caret: number } {
+export function applyVisibleEdit(raw: string, newVisible: string, caret?: number): { raw: string; caret: number } {
   const oldVisible = visibleText(raw);
-  let prefix = 0;
   const max = Math.min(oldVisible.length, newVisible.length);
-  while (prefix < max && oldVisible[prefix] === newVisible[prefix]) prefix++;
+  // Text after the caret is unchanged, so the suffix may cover it but no more; the prefix fills what is left.
+  const anchor = caret === undefined ? 0 : Math.max(0, Math.min(caret, newVisible.length));
+  const suffixMax = caret === undefined ? max : Math.min(max, newVisible.length - anchor);
   let suffix = 0;
   while (
-    suffix < max - prefix &&
+    suffix < suffixMax &&
     oldVisible[oldVisible.length - 1 - suffix] === newVisible[newVisible.length - 1 - suffix]
   )
     suffix++;
+  const prefixMax = Math.min(oldVisible.length - suffix, newVisible.length - suffix);
+  let prefix = 0;
+  while (prefix < prefixMax && oldVisible[prefix] === newVisible[prefix]) prefix++;
   let start = prefix;
   let end = oldVisible.length - suffix;
-  const inserted = newVisible.slice(prefix, newVisible.length - suffix);
+  const typed = newVisible.slice(prefix, newVisible.length - suffix);
+  const inserted = plainInserted(typed);
   const ranges = mentionRanges(raw);
   const touched = ranges.filter((r) => (start < end ? r.start < end && r.end > start : r.start < start && r.end > start));
   let base = raw;
   if (touched.length > 0) {
-    if (inserted === "") {
+    if (typed === "") {
       // A deletion that reaches into a tag takes the whole tag.
       start = Math.min(start, ...touched.map((r) => r.start));
       end = Math.max(end, ...touched.map((r) => r.end));
@@ -162,7 +179,15 @@ export function applyVisibleEdit(raw: string, newVisible: string): { raw: string
   }
   const head = rawAt(base, start).before;
   const tail = rawAt(base, end).after;
-  return { raw: joinParts([...head, { kind: "text", text: inserted }, ...tail]), caret: start + inserted.length };
+  const kept = [...head, ...tail].filter((p) => p.kind === "mention").length;
+  let next = joinParts([...head, { kind: "text", text: inserted }, ...tail]);
+  if (mentionsIn(next).length > kept) {
+    // The new text and its neighbours spelled a token between them; keep every new character plain.
+    next = joinParts([...head, { kind: "text", text: inserted.replace(/\[/g, "(").replace(/\]/g, ")") }, ...tail]);
+    // Still a new token (the deletion itself joined two halves): refuse the edit rather than make a tag.
+    if (mentionsIn(next).length > kept) return { raw, caret: start };
+  }
+  return { raw: next, caret: start + inserted.length };
 }
 
 /** An `@` query being typed: where its `@` is in the visible text and the text after it. */

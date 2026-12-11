@@ -58,6 +58,12 @@ describe("MyConnectionsSection", () => {
     expect(screen.getByText("reach row")).toBeTruthy();
   });
 
+  it("hides the Tagging row with the amplifyPhase3 preview flag off", () => {
+    withStatus("ACTIVE");
+    render(<MyConnectionsSection />);
+    expect(screen.queryByText(/tagging row/)).toBeNull();
+  });
+
   it("shows the Tagging row with the flag on, usable only while LinkedIn is connected", () => {
     flag.phase3 = true;
     const off = render(<MyConnectionsSection />);

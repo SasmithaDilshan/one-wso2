@@ -27,21 +27,30 @@
 // Asgardeo groups into meet-app privileges lives in meet-app and is not copied
 // into the client. And nothing is granted by it: meet-app checks every request
 // itself, so a stale or edited entry can only show a screen whose requests are
-// refused, and the first refusal erases it (forgetSalesAccess).
+// refused. A 403 on /user-info erases it (forgetSalesAccess); a 403 from any
+// other Sales request does not, but the next /user-info re-check will.
 //
 // Only what the screens read is kept: the privilege numbers and the work email
 // (for "is this your meeting"). Not the name, employee id or photo /user-info
-// also returns. Kept per account (the signed-in user's `sub`), dropped after
+// also returns. Kept for one account at a time (the signed-in user's `sub`):
+// reading or saving for one account removes every other account's entry, so on
+// a shared browser the next person's first visit to Sales clears the previous
+// person's, even when that person never signed out deliberately. Unused after
 // MAX_AGE_DAYS, and removed for every account on a deliberate sign-out, as
 // pinnedStore.ts and noveraHistory.ts do for their own per-browser state.
 
 import { SIGNING_OUT_EVENT } from "@constants/appEvents";
 import type { SalesAccess } from "./salesTypes";
 
-const KEY_PREFIX = "one.sales.access.v1";
+export const SALES_ACCESS_KEY_PREFIX = "one.sales.access.v1";
+const KEY_PREFIX = SALES_ACCESS_KEY_PREFIX;
 const keyFor = (sub: string) => `${KEY_PREFIX}.${sub}`;
 
-/** How long a remembered answer may open Sales without asking first. */
+/**
+ * How long a remembered answer may be used at all. It is re-asked in the
+ * background whenever it is older than the query's staleTime (five minutes);
+ * this is the limit past which it is not shown even while that check runs.
+ */
 export const MAX_AGE_DAYS = 14;
 const MAX_AGE_MS = MAX_AGE_DAYS * 86_400_000;
 
@@ -73,12 +82,34 @@ function isRemembered(value: unknown): value is RememberedSalesAccess {
   );
 }
 
+/** Every remembered answer's key in this browser, any account. */
+function accessKeys(): string[] {
+  const keys: string[] = [];
+  for (let i = 0; i < window.localStorage.length; i++) {
+    const key = window.localStorage.key(i);
+    if (key?.startsWith(`${KEY_PREFIX}.`)) keys.push(key);
+  }
+  return keys;
+}
+
+/** Remove every other account's entry: only the signed-in account's is kept. */
+function removeOtherAccounts(sub: string): void {
+  try {
+    accessKeys()
+      .filter((key) => key !== keyFor(sub))
+      .forEach((key) => window.localStorage.removeItem(key));
+  } catch (error) {
+    warn("removing other accounts", error);
+  }
+}
+
 /**
  * The answer remembered for this account, or undefined when there is none,
  * it is older than MAX_AGE_DAYS, or it cannot be read. An entry that is too old
- * or unreadable is removed on the way.
+ * or unreadable is removed on the way, and so is every other account's.
  */
 export function readSalesAccess(sub: string, now = Date.now()): RememberedSalesAccess | undefined {
+  removeOtherAccounts(sub);
   try {
     const raw = window.localStorage.getItem(keyFor(sub));
     if (raw === null) return undefined;
@@ -106,9 +137,10 @@ export function readSalesAccess(sub: string, now = Date.now()): RememberedSalesA
 // entry back after it was removed.
 let signedOut = false;
 
-/** Remember meet-app's answer for this account. */
+/** Remember meet-app's answer for this account, in place of any other account's. */
 export function saveSalesAccess(sub: string, access: SalesAccess, now = Date.now()): void {
   if (signedOut) return;
+  removeOtherAccounts(sub);
   const entry: RememberedSalesAccess = {
     access: { privileges: [...access.privileges], workEmail: access.workEmail },
     savedAt: now,
@@ -133,12 +165,7 @@ export function forgetSalesAccess(sub: string): void {
 export function clearSalesAccess(): void {
   signedOut = true;
   try {
-    const keys: string[] = [];
-    for (let i = 0; i < window.localStorage.length; i++) {
-      const key = window.localStorage.key(i);
-      if (key?.startsWith(`${KEY_PREFIX}.`)) keys.push(key);
-    }
-    keys.forEach((key) => window.localStorage.removeItem(key));
+    accessKeys().forEach((key) => window.localStorage.removeItem(key));
   } catch (error) {
     warn("clearing on sign-out", error);
   }
@@ -151,6 +178,6 @@ if (typeof window !== "undefined") {
 }
 
 /** Test seam: undo a sign-out so later tests can save again. */
-export function resetSalesAccessCacheForTests(): void {
+export function __resetForTests(): void {
   signedOut = false;
 }

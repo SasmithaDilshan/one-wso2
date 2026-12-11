@@ -18,20 +18,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SIGNING_OUT_EVENT } from "@constants/appEvents";
 import {
   MAX_AGE_DAYS,
+  SALES_ACCESS_KEY_PREFIX,
+  __resetForTests,
   forgetSalesAccess,
   readSalesAccess,
-  resetSalesAccessCacheForTests,
   saveSalesAccess,
 } from "./salesAccessCache";
 
-const KEY = "one.sales.access.v1.sub-a";
+const KEY = `${SALES_ACCESS_KEY_PREFIX}.sub-a`;
 const access = { privileges: [762], workEmail: "a@example.com" };
 const DAY = 86_400_000;
 const NOW = 1_800_000_000_000;
 
 beforeEach(() => {
   window.localStorage.clear();
-  resetSalesAccessCacheForTests();
+  __resetForTests();
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
 });
 
@@ -46,6 +47,16 @@ describe("salesAccessCache", () => {
     expect(readSalesAccess("sub-b", NOW + 1_000)).toBeUndefined();
   });
 
+  it("keeps one account's answer at a time: saving or reading for another removes it", () => {
+    saveSalesAccess("sub-a", access, NOW);
+    saveSalesAccess("sub-b", access, NOW);
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+
+    // A shared browser: the next person's first visit to Sales clears the last one's.
+    readSalesAccess("sub-c", NOW);
+    expect(window.localStorage.getItem(`${SALES_ACCESS_KEY_PREFIX}.sub-b`)).toBeNull();
+  });
+
   it("stores only the privileges and the work email, not the rest of /user-info", () => {
     const fullUserInfo = {
       ...access,
@@ -57,6 +68,12 @@ describe("salesAccessCache", () => {
     };
     saveSalesAccess("sub-a", fullUserInfo, NOW);
     expect(JSON.parse(window.localStorage.getItem(KEY) as string)).toEqual({ access, savedAt: NOW });
+  });
+
+  it("uses an answer for 14 days", () => {
+    expect(MAX_AGE_DAYS).toBe(14);
+    saveSalesAccess("sub-a", access, NOW);
+    expect(readSalesAccess("sub-a", NOW + MAX_AGE_DAYS * DAY)).toEqual({ access, savedAt: NOW });
   });
 
   it(`drops an answer older than ${MAX_AGE_DAYS} days`, () => {
@@ -86,23 +103,22 @@ describe("salesAccessCache", () => {
     expect(window.localStorage.getItem(KEY)).toBeNull();
   });
 
-  it("forgets one account's answer", () => {
+  it("forgets an account's answer", () => {
     saveSalesAccess("sub-a", access, NOW);
-    saveSalesAccess("sub-b", access, NOW);
     forgetSalesAccess("sub-a");
     expect(readSalesAccess("sub-a", NOW)).toBeUndefined();
-    expect(readSalesAccess("sub-b", NOW)).toEqual({ access, savedAt: NOW });
   });
 
   it("removes every account's answer on sign-out, and saves nothing after it", () => {
     saveSalesAccess("sub-a", access, NOW);
-    saveSalesAccess("sub-b", access, NOW);
+    // An entry left by another build or session, which the sign-out must not miss.
+    window.localStorage.setItem(`${SALES_ACCESS_KEY_PREFIX}.sub-b`, JSON.stringify({ access, savedAt: NOW }));
     window.localStorage.setItem("someone.else", "kept");
 
     window.dispatchEvent(new Event(SIGNING_OUT_EVENT));
 
-    expect(readSalesAccess("sub-a", NOW)).toBeUndefined();
-    expect(readSalesAccess("sub-b", NOW)).toBeUndefined();
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+    expect(window.localStorage.getItem(`${SALES_ACCESS_KEY_PREFIX}.sub-b`)).toBeNull();
     expect(window.localStorage.getItem("someone.else")).toBe("kept");
 
     // An answer arriving between the sign-out and the redirect must not write it back.

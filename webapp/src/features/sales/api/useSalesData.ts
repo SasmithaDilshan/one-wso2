@@ -20,9 +20,10 @@
 // cannot serve the previous user's meetings from cache — the list is filtered
 // by the caller's own access, so the rows themselves are user-specific.
 
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useAsgardeo } from "@asgardeo/react";
-import { authedGet } from "@api/http";
+import { authedGet, HttpError, RequestTimeoutError } from "@api/http";
 import { useAccessToken } from "@hooks/useAccessToken";
 import {
   buildMeetingsUrl,
@@ -32,6 +33,7 @@ import {
 import { foldIdentityError, useAsgardeoSub } from "@hooks/useAsgardeoSub";
 import {
   echoRead,
+  isForbidden,
   MEET_APP_QUICK_READ,
   MEET_APP_READ,
   meetAppRetry,
@@ -39,8 +41,10 @@ import {
   type TimeoutLadder,
   withTimeoutLadder,
 } from "../util/salesError";
+import { forgetSalesAccess, readSalesAccess, saveSalesAccess } from "./salesAccessCache";
 import type {
   AttachmentList,
+  SalesAccess,
   SalesUserInfo,
   Meeting,
   MeetingList,
@@ -71,24 +75,127 @@ function meetAppGet<T>(url: string, getAccessToken: () => Promise<string>, ladde
 }
 
 /**
- * The caller's profile and meet-app privileges.
+ * What the caller may do in Sales: meet-app's privileges, and their work email.
  *
  * Also the query whose 403 tells us the caller is in no authorised group, since
  * the service refuses every endpoint in that case — so the page asks this one
  * question rather than showing four copies of the same refusal.
+ *
+ * Starts from meet-app's last answer for this account when this browser has one
+ * (salesAccessCache), so Sales opens at once instead of waiting on a request the
+ * gateway may hold for 15 s, and asks again in the background once that answer is
+ * older than staleTime. What happens next is decided by presentAnswer:
+ *
+ *   - a new answer replaces the remembered one, on screen and in storage;
+ *   - a 403 wins: the remembered answer is erased and the caller sees the
+ *     no-access screen, and keeps seeing it until meet-app says otherwise;
+ *   - a check that got no answer (held, timed out, a network failure or a 5xx)
+ *     keeps the answer already on screen rather than closing Sales over it;
+ *   - any other failure (a 401, another 4xx) closes Sales as before.
+ *
+ * With nothing remembered (a first visit, another browser, after sign-out) it
+ * waits for meet-app, as before. meet-app checks every request itself, so all of
+ * this only decides what is shown.
  */
 export function useSalesUserInfo(enabled = true) {
   const { getAccessToken, subState, retryIdentity, userSub, ready } = useSalesQueryBasis();
-  const query = useQuery<SalesUserInfo>({
+  // Read once per account, so the remembered answer and its date can't disagree (an
+  // entry read just inside MAX_AGE_DAYS and again just outside it would otherwise be
+  // dated "now", and count as fresh).
+  const remembered = useMemo(() => (userSub ? readSalesAccess(userSub) : undefined), [userSub]);
+  const query = useQuery<SalesAnswer>({
     queryKey: ["sales-user-info", userSub],
     // `enabled` lets the rail ask only while Sales is the open perspective, rather than
     // calling meet-app from every page. Same key, so the rail and the page share one request.
     enabled: ready && enabled,
-    queryFn: () => meetAppGet<SalesUserInfo>(salesServiceUrls.userInfo, getAccessToken, MEET_APP_QUICK_READ),
+    queryFn: async (): Promise<SalesAnswer> => {
+      const sub = userSub as string;
+      // When the question was sent: an answer to one sent before a sign-out in any
+      // tab is not remembered (see saveSalesAccess).
+      const askedAt = Date.now();
+      try {
+        const info = await meetAppGet<SalesUserInfo>(salesServiceUrls.userInfo, getAccessToken, MEET_APP_QUICK_READ);
+        const access: SalesAccess = { privileges: info.privileges, workEmail: info.workEmail };
+        saveSalesAccess(sub, access, Date.now(), askedAt);
+        return { kind: "allowed", access };
+      } catch (error) {
+        if (error instanceof HttpError && isForbidden(error)) {
+          forgetSalesAccess(sub);
+          return { kind: "refused", error };
+        }
+        throw error;
+      }
+    },
+    // Used only when the query for this account is first created. `savedAt` as the
+    // update time means an answer older than staleTime is asked again on mount.
+    initialData: remembered ? { kind: "allowed", access: remembered.access } : undefined,
+    initialDataUpdatedAt: remembered?.savedAt,
     staleTime: 5 * 60 * 1000,
+    // The app-wide client turns refetch-on-mount off. Without it a remembered answer
+    // would be shown and never checked again; with it, only a stale one is re-asked.
+    refetchOnMount: true,
     retry: meetAppRetry,
   });
-  return foldIdentityError(query, subState, retryIdentity);
+  return foldIdentityError(presentAnswer(query), subState, retryIdentity);
+}
+
+/**
+ * meet-app's last answer, as the query holds it.
+ *
+ * A refusal is kept as data rather than only thrown. React Query keeps the last
+ * successful data through a failed fetch, so if a 403 were only an error, the
+ * privileges from before it would still be in the query, and the next held
+ * request would bring them back on screen. As data, the refusal is what is
+ * kept, and only a new answer from meet-app replaces it.
+ */
+type SalesAnswer = { kind: "allowed"; access: SalesAccess } | { kind: "refused"; error: HttpError };
+
+/**
+ * True for a failure that says nothing about the caller's access, because
+ * meet-app never answered: a request held past its timeout, a network failure,
+ * or a 5xx, 408 or 429 from the gateway. A 401 or any other 4xx is an answer.
+ */
+function isUnanswered(error: unknown): boolean {
+  if (error instanceof RequestTimeoutError) return true;
+  if (error instanceof HttpError) return error.status >= 500 || error.status === 408 || error.status === 429;
+  // fetch rejects with a TypeError when there was no response at all.
+  return error instanceof TypeError;
+}
+
+/**
+ * The query, as the Sales gates and page shell read it: data is the caller's
+ * access, and an error is a reason to close Sales.
+ */
+function presentAnswer(query: UseQueryResult<SalesAnswer, Error>): UseQueryResult<SalesAccess, Error> {
+  const answer = query.data;
+  if (answer?.kind === "refused") {
+    return {
+      ...query,
+      data: undefined,
+      isError: true,
+      isSuccess: false,
+      isLoadingError: false,
+      isRefetchError: query.isRefetchError,
+      status: "error" as const,
+      error: answer.error,
+    } as unknown as UseQueryResult<SalesAccess, Error>;
+  }
+  if (query.isError) {
+    if (answer?.kind === "allowed" && isUnanswered(query.error)) {
+      return {
+        ...query,
+        data: answer.access,
+        isError: false,
+        isRefetchError: false,
+        isLoadingError: false,
+        isSuccess: true,
+        status: "success" as const,
+        error: null,
+      } as unknown as UseQueryResult<SalesAccess, Error>;
+    }
+    return { ...query, data: undefined } as unknown as UseQueryResult<SalesAccess, Error>;
+  }
+  return { ...query, data: answer?.access } as unknown as UseQueryResult<SalesAccess, Error>;
 }
 
 /**

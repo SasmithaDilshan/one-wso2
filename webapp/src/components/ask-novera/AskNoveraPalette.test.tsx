@@ -23,7 +23,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.hoisted(() => {
   window.config = {
     ...(window.config ?? {}),
-    ONE_WSO2_PREVIEW_FEATURES: { amplify: true, nda: true, swagStore: true, procurement: true, quickquote: true, novera: true, flightDeck: true },
+    ONE_WSO2_PREVIEW_FEATURES: { amplify: true, nda: true, swagStore: true, procurement: true, quickquote: true, flightDeck: true },
   } as Window["config"];
 });
 import { render, screen, waitFor, within } from "@testing-library/react";
@@ -111,7 +111,6 @@ beforeEach(() => {
       swagStore: true,
       procurement: true,
       quickquote: true,
-      novera: true,
       flightDeck: true,
     },
   } as Window["config"];
@@ -231,7 +230,7 @@ describe("AskNoveraPalette", () => {
   });
 
   it("does not list Flight Deck while its flag is off", () => {
-    window.config = { ...(originalConfig ?? {}), ONE_WSO2_PREVIEW_FEATURES: { novera: true } } as Window["config"];
+    window.config = { ...(originalConfig ?? {}), ONE_WSO2_PREVIEW_FEATURES: {} } as Window["config"];
     renderPalette("flight deck");
     expect(screen.queryByRole("button", { name: /The sales content hub/ })).not.toBeInTheDocument();
   });
@@ -734,45 +733,9 @@ describe("AskNoveraPalette: Ask Novera button (in the search field)", () => {
   });
 });
 
-describe("TopBar: Novera behind its preview flag", () => {
-  const noveraOff = () => {
-    window.config = {
-      ...(window.config ?? {}),
-      ONE_WSO2_PREVIEW_FEATURES: { ...(window.config?.ONE_WSO2_PREVIEW_FEATURES ?? {}), novera: false },
-    } as Window["config"];
-  };
-
-  it("shows no Novera button while the novera flag is off", () => {
-    noveraOff();
-    renderTopBar();
-    expect(screen.queryByRole("button", { name: "Ask Novera" })).not.toBeInTheDocument();
-  });
-
-  it("shows no Ask Novera row in the suggestions while the novera flag is off; the search still works", async () => {
-    noveraOff();
-    renderTopBar();
-    const user = userEvent.setup();
-    await user.click(screen.getByPlaceholderText("Search apps"));
-    await user.keyboard("legal");
-    const list = screen.getByRole("listbox", { name: "Search suggestions" });
-    expect(within(list).getAllByRole("option")[0]).toHaveTextContent("Legal");
-    expect(within(list).queryByRole("option", { name: /Ask Novera/ })).not.toBeInTheDocument();
-  });
-
-  it("the phone full-screen search offers no Novera while the flag is off", async () => {
-    noveraOff();
-    renderTopBar();
-    await userEvent.setup().click(screen.getByRole("button", { name: "Search" }));
-    const palette = screen.getByRole("dialog", { name: "Ask Novera app search" });
-    expect(within(palette).queryByRole("button", { name: "Ask Novera" })).not.toBeInTheDocument();
-    // Nor invites a question: the placeholder is the one from before Novera.
-    expect(within(palette).getByPlaceholderText("Search apps by name, description, or keyword...")).toBeInTheDocument();
-    expect(within(palette).queryByPlaceholderText(/ask Novera/)).not.toBeInTheDocument();
-  });
-
-  it("the suggestion rows end with Show all results unless Novera is asked for", () => {
-    expect(suggestionsFor(null, []).map((r) => r.kind)).toEqual(["all"]);
-    expect(suggestionsFor(null, [], { novera: true }).map((r) => r.kind)).toEqual(["all", "novera"]);
+describe("suggestionsFor", () => {
+  it("ends the suggestion rows with Show all results, then Ask Novera", () => {
+    expect(suggestionsFor(null, []).map((r) => r.kind)).toEqual(["all", "novera"]);
   });
 });
 

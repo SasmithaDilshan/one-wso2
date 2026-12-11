@@ -41,7 +41,7 @@ describe("calendarCsv", () => {
         "Title,Author,Content type,Format,Target persona,Publish Date,BU,Abstract,Status,State,GitHub Issue",
       event:
         "Event Name,Event Start Date,Event End Date,Event Type,Salesforce Campaign,BU,Region,Status,State,GitHub Issue",
-      social: "Title,Post Date,Platform,Handle,BU,Status,State,GitHub Issue",
+      social: "Title,Post Date,Platform,Handle,BU,Social caption,Status,State,GitHub Issue",
       email: "Title,Send Date,BU,Region,Subject line,Sender,Email body copy,Status,State,GitHub Issue",
       release:
         "Title,Product name,Version,BU,Release type,Tier,Website Availability Date,Marketing Launch Date," +

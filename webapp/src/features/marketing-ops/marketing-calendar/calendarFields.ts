@@ -71,6 +71,7 @@ export function itemFields(item: CalendarItem): { heading: string; fields: Field
           { label: "Platform", value: item.details.platform },
           { label: "Handle", value: item.details.handle },
           bu,
+          { label: "Social caption", value: item.details.caption, kind: "text" },
         ],
       };
     case "email":

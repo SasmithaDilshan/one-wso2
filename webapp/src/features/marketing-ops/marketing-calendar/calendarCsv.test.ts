@@ -64,6 +64,15 @@ describe("calendarCsv", () => {
     expect(rest).toEqual([]);
   });
 
+  it("keeps a social post's caption, line breaks and all, in one quoted cell", () => {
+    const [, post] = lines(calendarCsv([sampleItem("40:social")]));
+    expect(post).toBe(
+      "[Social] LinkedIn: Community call 5 - Brownfield Adoption,2026-10-27,LinkedIn,OpenChoreo,Choreo," +
+        '"Community call 5 is live.\n\nWe cover brownfield adoption: moving existing services onto OpenChoreo.",' +
+        "Completed,Closed,https://github.com/Plan2-Go/marketing-team/issues/40",
+    );
+  });
+
   it("uses an event's name as its first cell", () => {
     const event = sampleItem("45:event");
     const name = event.category === "event" ? event.details.eventName : undefined;

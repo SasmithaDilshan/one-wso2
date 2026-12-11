@@ -23,6 +23,11 @@ import type { OwnPostRules } from "../api/amplifyTypes";
 const h = vi.hoisted(() => ({ rules: undefined as OwnPostRules | undefined, isPending: false }));
 const mutate = vi.fn();
 vi.mock("../api/useWriteOwnPost", () => ({ useWriteOwnPost: () => ({ mutate, isPending: h.isPending }) }));
+// The tag editor's suggestions: none here (the editor has its own tests).
+vi.mock("../api/useMentions", () => ({
+  useDebounced: <T,>(v: T) => v,
+  useMentionSuggestions: () => ({ data: undefined, isFetching: false }),
+}));
 vi.mock("../api/useAmplifyData", () => ({
   usePointValues: () => ({ data: undefined }),
   useMyOwnPosts: () => ({ data: h.rules ? { items: [], rules: h.rules } : undefined }),

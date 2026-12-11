@@ -23,6 +23,11 @@ const openOnLinkedIn = vi.fn();
 const native = vi.hoisted(() => ({ enabled: false }));
 vi.mock("../api/useAmplifyMutations", () => ({ useRequestShare: () => ({ mutate, isPending: false }) }));
 vi.mock("../api/useOpenOnLinkedIn", () => ({ useOpenOnLinkedIn: () => ({ open: openOnLinkedIn, busy: false }) }));
+// The tag editor's suggestions: none here (the editor has its own tests).
+vi.mock("../api/useMentions", () => ({
+  useDebounced: <T,>(v: T) => v,
+  useMentionSuggestions: () => ({ data: undefined, isFetching: false }),
+}));
 vi.mock("../api/useAmplifyData", () => ({
   useNativeRepostEnabled: () => native.enabled,
   usePointValues: () => ({ data: { REPOST: 2, REPOST_COMMENTARY: 5 } }),

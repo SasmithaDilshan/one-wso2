@@ -31,7 +31,6 @@ import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { MemoryRouter } from "react-router";
 import AskNoveraPalette from "@components/ask-novera/AskNoveraPalette";
-import LegacyAskNoveraPalette from "@components/ask-novera/LegacyAskNoveraPalette";
 import TopBar from "@components/top-bar/TopBar";
 import { suggestionsFor } from "@components/ask-novera/suggestionRows";
 import { __resetForTests, togglePin } from "@features/pinned/pinnedStore";
@@ -320,19 +319,6 @@ describe("AskNoveraPalette", () => {
     renderPalette("nonexistentxyzquery");
     expect(screen.getByText(/No apps found matching/)).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(/No apps found matching/);
-  });
-});
-
-describe("LegacyAskNoveraPalette", () => {
-  it("renders coming soon modal and lists pinned items", () => {
-    togglePin({ kind: "page", id: "/me/profile", label: "My Profile", href: "/me/profile" });
-    render(
-      <MemoryRouter>
-        <LegacyAskNoveraPalette onClose={onClose} />
-      </MemoryRouter>,
-    );
-    expect(screen.getByText("Coming soon")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "My Profile" })).toBeInTheDocument();
   });
 });
 

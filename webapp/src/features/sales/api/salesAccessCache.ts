@@ -47,6 +47,25 @@ const KEY_PREFIX = SALES_ACCESS_KEY_PREFIX;
 const keyFor = (sub: string) => `${KEY_PREFIX}.${sub}`;
 
 /**
+ * When this browser last saw a deliberate sign-out, in ms since the epoch. Shared
+ * by every tab through storage, unlike `signedOut` below: a sign-out in one tab
+ * must also stop another tab from saving an answer to a /user-info request it
+ * sent before the sign-out. A timestamp only — nothing about who signed out.
+ * Outside KEY_PREFIX's namespace, so clearing the entries leaves it in place.
+ */
+export const SIGNED_OUT_AT_KEY = "one.sales.access-signed-out-at.v1";
+
+function lastSignOut(): number {
+  try {
+    const value = Number(window.localStorage.getItem(SIGNED_OUT_AT_KEY));
+    return Number.isFinite(value) ? value : 0;
+  } catch (error) {
+    warn("reading the sign-out time", error);
+    return 0;
+  }
+}
+
+/**
  * How long a remembered answer may be used at all. It is re-asked in the
  * background whenever it is older than the query's staleTime (five minutes);
  * this is the limit past which it is not shown even while that check runs.
@@ -105,8 +124,9 @@ function removeOtherAccounts(sub: string): void {
 
 /**
  * The answer remembered for this account, or undefined when there is none,
- * it is older than MAX_AGE_DAYS, or it cannot be read. An entry that is too old
- * or unreadable is removed on the way, and so is every other account's.
+ * it is older than MAX_AGE_DAYS, it was saved before the last sign-out, or it
+ * cannot be read. Such an entry is removed on the way, and so is every other
+ * account's.
  */
 export function readSalesAccess(sub: string, now = Date.now()): RememberedSalesAccess | undefined {
   removeOtherAccounts(sub);
@@ -120,7 +140,14 @@ export function readSalesAccess(sub: string, now = Date.now()): RememberedSalesA
       parsed = undefined;
     }
     // A savedAt in the future is a clock change or an edit; treat it as unreadable.
-    if (!isRemembered(parsed) || parsed.savedAt > now || now - parsed.savedAt > MAX_AGE_MS) {
+    // One from before the last sign-out was written back by another tab as that
+    // sign-out cleared the entries, and should not have survived it.
+    if (
+      !isRemembered(parsed) ||
+      parsed.savedAt > now ||
+      now - parsed.savedAt > MAX_AGE_MS ||
+      parsed.savedAt <= lastSignOut()
+    ) {
       window.localStorage.removeItem(keyFor(sub));
       return undefined;
     }
@@ -132,14 +159,22 @@ export function readSalesAccess(sub: string, now = Date.now()): RememberedSalesA
   }
 }
 
-// Set by a deliberate sign-out: from then on nothing is saved again, so an
-// answer that arrives between the sign-out and the redirect cannot write the
-// entry back after it was removed.
+// Set by a deliberate sign-out in this tab: from then on nothing is saved again,
+// so an answer that arrives between the sign-out and the redirect cannot write
+// the entry back after it was removed. Other tabs learn of the sign-out from
+// SIGNED_OUT_AT_KEY instead.
 let signedOut = false;
 
-/** Remember meet-app's answer for this account, in place of any other account's. */
-export function saveSalesAccess(sub: string, access: SalesAccess, now = Date.now()): void {
-  if (signedOut) return;
+/**
+ * Remember meet-app's answer for this account, in place of any other account's.
+ *
+ * `askedAt` is when the request for this answer was sent. An answer to a request
+ * sent before the last sign-out — in this tab or any other — is not saved: it
+ * belongs to the session that just ended. Answers to requests sent after it are,
+ * so the next sign-in remembers its own answer as usual.
+ */
+export function saveSalesAccess(sub: string, access: SalesAccess, now = Date.now(), askedAt = now): void {
+  if (signedOut || askedAt <= lastSignOut()) return;
   removeOtherAccounts(sub);
   const entry: RememberedSalesAccess = {
     access: { privileges: [...access.privileges], workEmail: access.workEmail },
@@ -164,6 +199,11 @@ export function forgetSalesAccess(sub: string): void {
 /** Remove every account's remembered answer from this browser. */
 export function clearSalesAccess(): void {
   signedOut = true;
+  try {
+    window.localStorage.setItem(SIGNED_OUT_AT_KEY, String(Date.now()));
+  } catch (error) {
+    warn("recording the sign-out", error);
+  }
   try {
     accessKeys().forEach((key) => window.localStorage.removeItem(key));
   } catch (error) {

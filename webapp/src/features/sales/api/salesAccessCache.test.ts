@@ -19,6 +19,7 @@ import { SIGNING_OUT_EVENT } from "@constants/appEvents";
 import {
   MAX_AGE_DAYS,
   SALES_ACCESS_KEY_PREFIX,
+  SIGNED_OUT_AT_KEY,
   __resetForTests,
   forgetSalesAccess,
   readSalesAccess,
@@ -123,6 +124,29 @@ describe("salesAccessCache", () => {
 
     // An answer arriving between the sign-out and the redirect must not write it back.
     saveSalesAccess("sub-a", access, NOW);
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("does not save an answer to a request sent before a sign-out in another tab", () => {
+    const askedBefore = Date.now() - 1_000;
+    window.dispatchEvent(new Event(SIGNING_OUT_EVENT));
+    // Another tab: it shares storage with the one that signed out, but not its in-memory flag.
+    __resetForTests();
+
+    saveSalesAccess("sub-a", access, Date.now(), askedBefore);
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+
+    // A request sent after the sign-out belongs to the next session, and is remembered.
+    const askedAfter = Date.now() + 1;
+    saveSalesAccess("sub-a", access, askedAfter, askedAfter);
+    expect(readSalesAccess("sub-a", askedAfter)).toEqual({ access, savedAt: askedAfter });
+  });
+
+  it("ignores an entry saved before the last sign-out, and removes it", () => {
+    window.localStorage.setItem(KEY, JSON.stringify({ access, savedAt: NOW - 1 }));
+    window.localStorage.setItem(SIGNED_OUT_AT_KEY, String(NOW));
+
+    expect(readSalesAccess("sub-a", NOW + 1)).toBeUndefined();
     expect(window.localStorage.getItem(KEY)).toBeNull();
   });
 

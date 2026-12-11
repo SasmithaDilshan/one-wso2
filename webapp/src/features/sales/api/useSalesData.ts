@@ -110,10 +110,13 @@ export function useSalesUserInfo(enabled = true) {
     enabled: ready && enabled,
     queryFn: async (): Promise<SalesAnswer> => {
       const sub = userSub as string;
+      // When the question was sent: an answer to one sent before a sign-out in any
+      // tab is not remembered (see saveSalesAccess).
+      const askedAt = Date.now();
       try {
         const info = await meetAppGet<SalesUserInfo>(salesServiceUrls.userInfo, getAccessToken, MEET_APP_QUICK_READ);
         const access: SalesAccess = { privileges: info.privileges, workEmail: info.workEmail };
-        saveSalesAccess(sub, access);
+        saveSalesAccess(sub, access, Date.now(), askedAt);
         return { kind: "allowed", access };
       } catch (error) {
         if (error instanceof HttpError && isForbidden(error)) {

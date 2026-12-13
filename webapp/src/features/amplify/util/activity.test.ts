@@ -24,7 +24,6 @@ import {
   conversionStatusText,
   conversionText,
   historyRows,
-  ledgerRowsOf,
   matchesActivityFilter,
   type ActivityFilter,
 } from "./activity";
@@ -168,9 +167,5 @@ describe("Coins conversions in the history", () => {
     expect(conversionText(conversion("CNV-1"))).toBe("800 points → 80 Coins");
     expect(conversionStatusText(conversion("CNV-1"))).toBe("80 Coins sent");
     expect(conversionStatusText(conversion("CNV-2", "IN_PROGRESS"))).toBe("Sending 80 Coins");
-  });
-
-  it("are left out of the ledger rows", () => {
-    expect(ledgerRowsOf([row("R-1"), conversion("CNV-1"), row("R-2")]).map((r) => r.reference)).toEqual(["R-1", "R-2"]);
   });
 });

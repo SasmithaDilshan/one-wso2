@@ -31,6 +31,7 @@ const h = vi.hoisted(() => ({
     error: null as unknown,
     hasNextPage: false,
     isFetchingNextPage: false,
+    isFetchNextPageError: false,
     fetchNextPage: vi.fn(),
     refetch: vi.fn(),
   },
@@ -137,6 +138,7 @@ beforeEach(() => {
     error: null,
     hasNextPage: false,
     isFetchingNextPage: false,
+    isFetchNextPageError: false,
     fetchNextPage: vi.fn(),
     refetch: vi.fn(),
   };
@@ -320,6 +322,17 @@ describe("the activity list", () => {
     expect(within(first).getByRole("link", { name: /Open on LinkedIn/ })).toBeTruthy();
     // Only the waiting claim; the approved one shows as its points row.
     expect(items()).toHaveLength(history.length + 1);
+  });
+
+  it("keeps the loaded activity when the next page fails, with a retry for that page", () => {
+    h.activity = { ...h.activity, hasNextPage: true, isError: true, isFetchNextPageError: true, error: new Error("boom") };
+    render(<MyPointsPage />);
+    expect(items()).toHaveLength(history.length + 1);
+    expect(screen.getByText(/Couldn't load more activity\./)).toBeTruthy();
+    expect(screen.queryByText(/Couldn't load your activity/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show more activity" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(h.activity.fetchNextPage).toHaveBeenCalled();
   });
 
   it("links an own post written in Amplify as Your post, and never a non-LinkedIn link", () => {

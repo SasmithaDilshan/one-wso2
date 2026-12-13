@@ -73,10 +73,10 @@ vi.mock("@context/notifications/NotificationsContext", () => ({
 }));
 vi.mock("./LinkedInPageConnection", () => ({ default: () => <div>page connection panel</div> }));
 
+import { COINS_NOT_CONNECTED } from "../util/coins";
 import AdminSettingsForm, {
   FEATURED_TOTAL_ERROR,
   FEATURED_NEEDS_APPROVAL,
-  COINS_NOT_CONNECTED,
   MANAGED_BY_ADMINS,
   MIXED_SAVED_MESSAGE,
   NEW_ACTIVITY_ONLY_NOTE,

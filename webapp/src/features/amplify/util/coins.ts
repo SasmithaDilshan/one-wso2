@@ -167,3 +167,20 @@ export function walletLine(wallet: CoinWallet | null | undefined, check: WalletC
   if (check === "unavailable") return WALLET_UNKNOWN_NOTE;
   return null;
 }
+
+/** Beside Send Coins to wallets on Amplify Admin when the WSO2 Coins service isn't set up. */
+export const COINS_NOT_CONNECTED = "Coins service not connected";
+/** After "Off · Coins service not connected" when the switch is on: what happens once the service is set up. */
+export const WALLETS_ON_WHEN_CONNECTED = "sends once it's connected";
+
+/**
+ * The status beside Send Coins to wallets. Nothing is sent while the Coins service isn't connected, so that reads
+ * Off whatever the switch says; with the switch on it adds that sending starts once the service is connected.
+ */
+export function walletsStatusText(walletsShown: boolean | null, coinsNotConnected: boolean): string {
+  if (walletsShown === null) return coinsNotConnected ? `Checking… · ${COINS_NOT_CONNECTED}` : "Checking…";
+  if (coinsNotConnected) {
+    return walletsShown ? `Off · ${COINS_NOT_CONNECTED} · ${WALLETS_ON_WHEN_CONNECTED}` : `Off · ${COINS_NOT_CONNECTED}`;
+  }
+  return walletsShown ? "On" : "Off";
+}

@@ -16,6 +16,9 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  COINS_NOT_CONNECTED,
+  WALLETS_ON_WHEN_CONNECTED,
+  walletsStatusText,
   NO_WALLET_NOTE,
   WALLET_UNKNOWN_NOTE,
   walletLine,
@@ -165,5 +168,15 @@ describe("fractional Coins", () => {
     expect(coinNum(1250.5)).toBe("1,250.5");
     expect(rateSentence(1, 0.01)).toBe("Every 1 point becomes 0.01 Coins, automatically.");
     expect(rateExample(1, 0.01)).toEqual({ points: 12, coins: 0.12, carried: 0 });
+  });
+});
+
+describe("walletsStatusText", () => {
+  it("reads Off while the Coins service isn't connected, whatever the switch says", () => {
+    expect(walletsStatusText(false, true)).toBe(`Off · ${COINS_NOT_CONNECTED}`);
+    expect(walletsStatusText(true, true)).toBe(`Off · ${COINS_NOT_CONNECTED} · ${WALLETS_ON_WHEN_CONNECTED}`);
+    expect(walletsStatusText(true, false)).toBe("On");
+    expect(walletsStatusText(false, false)).toBe("Off");
+    expect(walletsStatusText(null, false)).toBe("Checking…");
   });
 });

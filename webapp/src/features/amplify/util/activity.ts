@@ -50,11 +50,6 @@ export function isCoinConversion(item: HistoryItem): item is CoinConversion {
   return item.kind === "COIN_CONVERSION";
 }
 
-/** The ledger rows of a history page, without its Coins conversions. */
-export function ledgerRowsOf(items: readonly HistoryItem[]): LedgerEntry[] {
-  return items.filter((i): i is LedgerEntry => !isCoinConversion(i));
-}
-
 /** What a conversion row says under "Converted to Coins", e.g. "800 points → 80 Coins". */
 export function conversionText(c: Pick<CoinConversion, "points" | "coins">): string {
   return `${pointsText(c.points)} → ${coinsText(c.coins)}`;

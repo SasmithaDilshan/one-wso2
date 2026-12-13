@@ -31,7 +31,7 @@ import {
 import { useAmplifyGrant } from "../api/useAmplifyEditorAccess";
 import { useSaveSettings, useSetPointRule } from "../api/useAmplifyMutations";
 import { SETTINGS_CONFLICT_MESSAGE, describeAmplifyError } from "../util/amplifyError";
-import { SCHEDULE_LABELS, coinNum, isCoinSchedule, rateExample } from "../util/coins";
+import { SCHEDULE_LABELS, coinNum, isCoinSchedule, rateExample, walletsStatusText } from "../util/coins";
 import { num } from "../util/dashboardFormat";
 import { MAX_RULE_POINTS, parseRulePoints } from "../util/points";
 import {
@@ -76,9 +76,6 @@ export const PER_PERSON_CAP_LABEL = "Coins per run, one person";
 export const PER_RUN_CAP_LABEL = "Coins per run, all employees";
 /** The help under the per-person limit. */
 export const CAPS_HELP = "Points a limit holds back carry over to the next run.";
-
-/** Beside the wallet switch, for an admin, while the WSO2 Coins service isn't set up (`coins.connected` false). */
-export const COINS_NOT_CONNECTED = "Coins service not connected";
 
 /** Beside the wallet switch for the PO team, who see it but can't change it. */
 export const MANAGED_BY_ADMINS = "Managed by admins";
@@ -613,9 +610,14 @@ function AdminForm({
               disabled={!canSwitch || busy}
               slotProps={{ input: { role: "switch", "aria-label": "Send Coins to wallets" } }}
             />
-            <Typography variant="body2" sx={{ fontWeight: 700, color: walletsShown === null ? "text.secondary" : walletsShown ? "success.main" : "warning.dark" }}>
-              {walletsShown === null ? "Checking…" : walletsShown ? "On" : "Off"}
-              {coinsNotConnected && ` · ${COINS_NOT_CONNECTED}`}
+            <Typography
+              variant="body2"
+              sx={{
+                fontWeight: 700,
+                color: walletsShown === null ? "text.secondary" : walletsShown && !coinsNotConnected ? "success.main" : "warning.dark",
+              }}
+            >
+              {walletsStatusText(walletsShown, coinsNotConnected)}
               {!canSwitch && ` · ${MANAGED_BY_ADMINS}`}
             </Typography>
           </Box>

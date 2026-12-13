@@ -50,7 +50,7 @@ import AmplifyShell from "../components/AmplifyShell";
 import { PlainStatus, SoftPill } from "../components/AmplifyTone";
 import RemoveActivityPanel from "../components/RemoveActivityPanel";
 import ReversePointsPanel from "../components/ReversePointsPanel";
-import { activityText, isCorrection, ledgerRowsOf } from "../util/activity";
+import { activityText, conversionStatusText, conversionText, isCoinConversion, isCorrection } from "../util/activity";
 import { initialsOf, num, shortDate } from "../util/dashboardFormat";
 import { canReverse, isReversed, signedPoints } from "../util/points";
 import { canRemove, removalRowText } from "../util/removal";
@@ -212,8 +212,9 @@ function PersonPoints({ person }: { person: AmplifyPersonMatch }) {
   const firstName = known ? (who.name.split(/\s+/)[0] ?? null) : null;
   const where = [who.team, who.location].filter(Boolean).join(" · ");
   const isSelf = me.data?.employee.employeeId === person.employeeId;
-  // Points & corrections lists the ledger rows; the Coins conversions show on the person's own My points & Coins.
-  const items = useMemo(() => ledgerRowsOf(history.data?.items ?? []), [history.data]);
+  // Every row of the server's page, Coins conversions included (read-only), so the count, "Show all" and the paging
+  // always match `total` and every ledger row stays reachable.
+  const items = useMemo(() => history.data?.items ?? [], [history.data]);
   const total = history.data?.totalPoints ?? null;
   const held = history.data?.heldPoints ?? null;
   const rowCount = history.data?.total ?? 0;
@@ -311,6 +312,29 @@ function PersonPoints({ person }: { person: AmplifyPersonMatch }) {
                 </TableHead>
                 <TableBody>
                   {items.map((e) => {
+                    if (isCoinConversion(e)) {
+                      return (
+                        <TableRow key={e.reference}>
+                          <TableCell sx={{ whiteSpace: "nowrap", color: "text.secondary" }}>{shortDate(e.createdAt)}</TableCell>
+                          <TableCell>
+                            Converted to Coins
+                            <Typography variant="body2" color="text.secondary">
+                              {conversionText(e)}
+                            </Typography>
+                          </TableCell>
+                          <TableCell>—</TableCell>
+                          <TableCell align="right" sx={{ whiteSpace: "nowrap", fontWeight: 700 }}>
+                            {signedPoints(-Math.abs(e.points))}
+                          </TableCell>
+                          <TableCell>
+                            <SoftPill tone={e.conversionStatus === "SENT" ? "warning" : "neutral"}>
+                              {conversionStatusText(e)}
+                            </SoftPill>
+                          </TableCell>
+                          <TableCell />
+                        </TableRow>
+                      );
+                    }
                     const active = reversing?.reference === e.reference;
                     const removingThis = removing?.reference === e.reference;
                     const what = activityText(e, { forPerson: true });

@@ -261,7 +261,8 @@ function ActivityPanel() {
       );
     }
     if (me.isPending || activity.isPending) return <Skeleton variant="rounded" height={200} sx={{ mx: 2 }} />;
-    if (activity.isError) {
+    // Only when nothing loaded: a failed "Show more" keeps the rows already shown and offers a retry below them.
+    if (activity.isError && !activity.data) {
       return (
         <ErrorNotice
           error={activity.error}
@@ -315,7 +316,18 @@ function ActivityPanel() {
             </Table>
           </Box>
         )}
-        {activity.hasNextPage && (
+        {activity.isFetchNextPageError && (
+          <ErrorNotice
+            error={activity.error}
+            onRetry={() => void activity.fetchNextPage()}
+            retrying={activity.isFetchingNextPage}
+            severity="warning"
+            sx={{ mx: 2, mt: 1.5 }}
+          >
+            Couldn&apos;t load more activity.
+          </ErrorNotice>
+        )}
+        {activity.hasNextPage && !activity.isFetchNextPageError && (
           <Box sx={{ display: "flex", justifyContent: "center", mt: 1.5 }}>
             <Button
               size="small"

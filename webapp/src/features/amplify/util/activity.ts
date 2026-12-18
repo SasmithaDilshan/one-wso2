@@ -118,6 +118,8 @@ export type ActivityStatus = LedgerSettlement | "REVERSED" | "CORRECTED";
 export const ACTIVITY_STATUS_LABELS: Readonly<Record<ActivityStatus, string>> = {
   HELD: "Counts toward next Coins",
   PAID: "Coins sent",
+  // The monthly rule (amplify-api V043): its month closed below the target, or before it could convert.
+  EXPIRED: "Not converted: month closed",
   ACTION_REQUIRED: "Waiting for the PO team",
   REVERSED: "Reversed",
   CORRECTED: "Corrected",

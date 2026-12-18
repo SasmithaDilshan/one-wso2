@@ -189,6 +189,7 @@ function Stat({ label, value }: { label: string; value: ReactNode }) {
 function RowStatus({ entry }: { entry: LedgerEntry }) {
   if (isReversed(entry)) return <PlainStatus muted>Reversed</PlainStatus>;
   if (entry.settlement === "PAID") return <SoftPill>Converted</SoftPill>;
+  if (entry.settlement === "EXPIRED") return <PlainStatus muted>Month closed, not converted</PlainStatus>;
   if (entry.settlement === "ACTION_REQUIRED") return <SoftPill>Waiting for the PO team</SoftPill>;
   if (entry.settlement === "HELD") return <PlainStatus>Not yet converted</PlainStatus>;
   return null;

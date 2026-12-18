@@ -22,6 +22,7 @@ import type { CoinWallet, ExternalShare, LedgerEntry } from "../api/amplifyTypes
 
 const h = vi.hoisted(() => ({
   heldPoints: 0,
+  monthly: null as Record<string, unknown> | null,
   convertedPoints: undefined as number | undefined,
   myId: "e-1" as string | undefined,
   activityIds: [] as unknown[],
@@ -70,6 +71,7 @@ vi.mock("../api/useAmplifyData", () => ({
         coinsReceived: 120,
         wallet: h.wallet,
         ...(h.convertedPoints === undefined ? {} : { convertedPoints: h.convertedPoints }),
+        ...(h.monthly ?? {}),
       },
       monthly: [],
     },
@@ -132,6 +134,7 @@ const history = [
 
 beforeEach(() => {
   h.convertedPoints = undefined;
+  h.monthly = null;
   h.myId = "e-1";
   h.activityIds.length = 0;
   h.activity = {
@@ -180,6 +183,33 @@ describe("the top of My points & Coins", () => {
     // No conversion runs while wallets are off, so no date is promised.
     expect(band.textContent).not.toContain("Next conversion");
     expect(within(band).getByRole("progressbar").getAttribute("aria-valuenow")).toBe("40");
+  });
+
+  it("shows this month against the target under the monthly rule, with when it converts", () => {
+    h.walletsEnabled = true;
+    h.monthly = { rule: "MONTHLY_THRESHOLD", thresholdPoints: 100, monthPoints: 60, pointsToThreshold: 40, conversionDay: 5, nextConversionOn: "2027-01-05", expiredPoints: 25 };
+    try {
+      render(<MyPointsPage />);
+      const band = screen.getByRole("region", { name: "Your Coins" });
+      expect(band.textContent).toContain("60 of 100 points this month");
+      expect(band.textContent).toContain("40 more this month and all of this month's points become Coins.");
+      expect(band.textContent).toContain("Points don't carry over to the next month.");
+      expect(band.textContent).not.toContain("toward your next");
+      expect(band.textContent).toContain("Next conversionJan 5");
+      expect(band.textContent).toContain("Not converted (closed months)25");
+      expect(within(band).getByRole("progressbar").getAttribute("aria-valuenow")).toBe("60");
+    } finally {
+      h.walletsEnabled = false;
+    }
+  });
+
+  it("says the month reached its target and what it makes so far", () => {
+    h.monthly = { rule: "MONTHLY_THRESHOLD", thresholdPoints: 100, monthPoints: 150, pointsToThreshold: 0, conversionDay: 5, nextConversionOn: "2027-01-05", expiredPoints: 0 };
+    render(<MyPointsPage />);
+    const band = screen.getByRole("region", { name: "Your Coins" });
+    expect(band.textContent).toContain("15 Coins so far this month");
+    expect(band.textContent).toContain("You've reached this month's target");
+    expect(band.textContent).not.toContain("Not converted (closed months)");
   });
 
   it("shows the next conversion date once wallets are on", () => {

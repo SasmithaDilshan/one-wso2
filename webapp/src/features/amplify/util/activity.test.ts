@@ -112,9 +112,11 @@ describe("activityStatus", () => {
     expect(activityStatus(row("a", { settlement: "HELD" }))).toBe("HELD");
     expect(activityStatus(row("b", { settlement: "PAID" }))).toBe("PAID");
     expect(activityStatus(row("c", { settlement: "ACTION_REQUIRED" }))).toBe("ACTION_REQUIRED");
+    expect(activityStatus(row("d", { settlement: "EXPIRED" }))).toBe("EXPIRED");
     expect(ACTIVITY_STATUS_LABELS).toEqual({
       HELD: "Counts toward next Coins",
       PAID: "Coins sent",
+      EXPIRED: "Not converted: month closed",
       ACTION_REQUIRED: "Waiting for the PO team",
       REVERSED: "Reversed",
       CORRECTED: "Corrected",

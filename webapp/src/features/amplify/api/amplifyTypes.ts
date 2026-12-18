@@ -770,6 +770,11 @@ export interface LedgerEntry {
   reversedBy?: string | null;
   /** History rows only: where the row stands for Coins. */
   settlement?: LedgerSettlement;
+  /**
+   * History rows only, true on rows of the one-time catch-up (points earned before the monthly rule): they converted
+   * together (PAID) or closed under the target (EXPIRED).
+   */
+  earlierPoints?: boolean;
   /** Pre-coin verification: UNVERIFIABLE rows couldn't be checked on LinkedIn and wait for the PO team. */
   verification?: LedgerVerification | null;
   /** UNVERIFIABLE only: why the row couldn't be checked. */

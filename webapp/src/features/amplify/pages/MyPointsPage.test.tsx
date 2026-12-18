@@ -464,6 +464,28 @@ describe("the activity list", () => {
     expect(rows[0].textContent).not.toContain("SPAM");
   });
 
+  it("labels the one-time catch-up's earlier points, converted or under the target", () => {
+    h.activity = {
+      ...h.activity,
+      data: {
+        pages: [
+          {
+            items: [
+              row("AMP-1", 80, { settlement: "PAID", earlierPoints: true, createdAt: "2026-06-10T10:00:00Z" }),
+              row("AMP-2", 40, { settlement: "EXPIRED", earlierPoints: true, createdAt: "2026-05-10T10:00:00Z" }),
+              row("AMP-3", 20, { settlement: "EXPIRED", createdAt: "2026-04-10T10:00:00Z" }),
+            ],
+          },
+        ],
+      },
+    };
+    render(<MyPointsPage />);
+    const rows = items().slice(1);
+    expect(rows[0].textContent).toContain("Converted: earlier points");
+    expect(rows[1].textContent).toContain("Not converted: earlier points under the target");
+    expect(rows[2].textContent).toContain("Not converted: month closed");
+  });
+
   it("shows the date, what happened, the post, the signed points and the status of each row", () => {
     render(<MyPointsPage />);
     expect(within(table()).getAllByRole("columnheader").map((c) => c.textContent)).toEqual([

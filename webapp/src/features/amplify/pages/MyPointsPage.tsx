@@ -431,7 +431,9 @@ function StatusCell({ status }: { status: ActivityStatus | "PENDING_CLAIM" | "DE
   if (status === null) return null;
   if (status === "PENDING_CLAIM") return <SoftPill>{OWN_POST_STATUS_LABELS.PENDING}</SoftPill>;
   if (status === "DECLINED") return <PlainStatus muted>{OWN_POST_STATUS_LABELS.REJECTED}</PlainStatus>;
-  if (status === "PAID" || status === "ACTION_REQUIRED") return <SoftPill>{ACTIVITY_STATUS_LABELS[status]}</SoftPill>;
+  if (status === "PAID" || status === "EARLIER_PAID" || status === "ACTION_REQUIRED") {
+    return <SoftPill>{ACTIVITY_STATUS_LABELS[status]}</SoftPill>;
+  }
   return <PlainStatus muted={status !== "HELD"}>{ACTIVITY_STATUS_LABELS[status]}</PlainStatus>;
 }
 

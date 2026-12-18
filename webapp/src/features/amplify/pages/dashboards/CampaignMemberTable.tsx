@@ -48,7 +48,7 @@ type PostKey = "reactions" | "comments" | "reshares" | "membersReached";
 
 /** A person's count for a LinkedIn column, or -1 when it wasn't measured (sorts below 0). */
 function postCount(m: DashboardCampaignMember, key: PostKey): number {
-  const v = m.post?.[key];
+  const v = m.shareMetrics?.[key];
   return typeof v === "number" ? v : -1;
 }
 

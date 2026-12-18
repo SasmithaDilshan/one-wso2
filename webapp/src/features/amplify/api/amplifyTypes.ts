@@ -361,7 +361,7 @@ export interface DashboardCampaignMember extends DashboardPerson {
    * LinkedIn's latest counts on the person's repost (likes, comments, reshares, reach), when they turned Reach on and
    * it was measured. Absent or null otherwise, and from a Backend that doesn't send it.
    */
-  post?: PostEngagement | null;
+  shareMetrics?: PostEngagement | null;
 }
 
 /** GET /dashboards/people/{employeeId}: one person's Post Performance. */

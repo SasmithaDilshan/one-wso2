@@ -465,10 +465,10 @@ describe("PostPerformanceBoard", () => {
       measuredOn: "2026-12-18",
     });
     const members = [
-      member(1, { post: post(3, 1, 0, 61) }),
+      member(1, { shareMetrics: post(3, 1, 0, 61) }),
       member(2),
-      member(3, { post: post(12, 4, 2, 1840) }),
-      member(4, { post: null }),
+      member(3, { shareMetrics: post(12, 4, 2, 1840) }),
+      member(4, { shareMetrics: null }),
     ];
     render(<PostPerformanceBoard data={{ ...withPeople, selected: { ...withPeople.selected!, members } }} onSelect={() => undefined} detailOpen />);
     const table = screen.getByRole("table", { name: "People on this post" });

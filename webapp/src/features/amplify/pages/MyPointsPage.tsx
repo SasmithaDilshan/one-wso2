@@ -463,7 +463,7 @@ function LedgerRow({ entry }: { entry: LedgerEntry }) {
  * 2 reshares · 840 views, as of Dec 18". Counts only; nothing when the row has none.
  */
 function PostCounts({ entry }: { entry: LedgerEntry }) {
-  const p = entry.post;
+  const p = entry.shareMetrics;
   if (!p) return null;
   const day = utcDayShort(p.measuredOn);
   return (

@@ -380,8 +380,8 @@ describe("the activity list", () => {
         pages: [
           {
             items: [
-              row("OWN-4", 10, { sourceType: "ENGAGEMENT", action: "OWN_POST", post }),
-              row("RP-5", 5, { sourceType: "ENGAGEMENT", action: "REPOST", post: null }),
+              row("OWN-4", 10, { sourceType: "ENGAGEMENT", action: "OWN_POST", shareMetrics: post }),
+              row("RP-5", 5, { sourceType: "ENGAGEMENT", action: "REPOST", shareMetrics: null }),
               row("RP-6", 5, { sourceType: "ENGAGEMENT", action: "REPOST" }),
             ],
           },

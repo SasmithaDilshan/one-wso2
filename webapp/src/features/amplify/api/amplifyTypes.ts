@@ -755,7 +755,7 @@ export interface LedgerEntry {
    * History rows of a repost or an own post only: LinkedIn's latest counts on the employee's post, when they allowed
    * Reach and it was measured. Counts only, they never change points. Absent or null otherwise.
    */
-  post?: PostEngagement | null;
+  shareMetrics?: PostEngagement | null;
 }
 
 /** LinkedIn's member post analytics for one of the employee's own LinkedIn posts (latest reading). */

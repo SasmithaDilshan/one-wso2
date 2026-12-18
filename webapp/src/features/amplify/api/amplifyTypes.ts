@@ -343,8 +343,8 @@ export interface DashboardPerson {
 }
 
 /**
- * One person's part in a post on Post detail: their repost and whether they reacted to or commented on the post. No
- * per-person reach: people allow Reach to be counted in team totals only, so reach stays in the post's figures.
+ * One person's part in a post on Post detail: their repost, whether they reacted to or commented on the post, and the
+ * LinkedIn counts on their own repost when they turned Reach on (`post`).
  */
 export interface DashboardCampaignMember extends DashboardPerson {
   /** REPOST, REPOST_COMMENTARY, SHARE or SHARE_COMMENTARY; `null` when the person only reacted or commented. */
@@ -357,6 +357,11 @@ export interface DashboardCampaignMember extends DashboardPerson {
   commented: boolean;
   /** The person's repost on LinkedIn. */
   linkedinUrl: string | null;
+  /**
+   * LinkedIn's latest counts on the person's repost (likes, comments, reshares, reach), when they turned Reach on and
+   * it was measured. Absent or null otherwise, and from a Backend that doesn't send it.
+   */
+  post?: PostEngagement | null;
 }
 
 /** GET /dashboards/people/{employeeId}: one person's Post Performance. */
